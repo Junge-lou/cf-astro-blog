@@ -16,10 +16,16 @@
 
 用法
 ----
-    .venv/Scripts/python.exe scripts/readability-measure.py
-    .venv/Scripts/python.exe scripts/readability-measure.py --keep-shots
+    py scripts/readability-measure.py                      # 合成 fixture + 50% 背景
+    py scripts/readability-measure.py --keep-shots
+    py scripts/readability-measure.py --background <线上背景图> --opacity 0.73
 
-依赖：pillow、numpy（`.venv` 里已装）、本机 Edge（无头截图）。
+`--background` 用来复现线上真实配置：内置 fixture 是**深色**压力图（考浅色主题），
+而站点换成一张近乎纯白的背景图后，深色主题才是出问题的那一侧，
+用 fixture 根本量不出来（白字压白图，对比度 1.2:1）。
+
+依赖：pillow、numpy、本机 Edge（无头截图）。
+注意 `.venv` 里没有装 numpy，实测请直接用系统 Python（`py`）。
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -271,6 +278,17 @@ def stop_vite(process: subprocess.Popen[str]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="多端可读性实测")
     parser.add_argument("--keep-shots", action="store_true", help="保留截图以便肉眼复核")
+    parser.add_argument(
+        "--background",
+        type=Path,
+        help="用真实背景图代替合成 fixture（要复现线上问题必须用它）",
+    )
+    parser.add_argument(
+        "--opacity",
+        type=float,
+        default=0.5,
+        help="背景图不透明度 0–1，对应站点外观里「透明度」的反值（默认 0.5）",
+    )
     args = parser.parse_args()
 
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -282,7 +300,17 @@ def main() -> int:
     shutil.rmtree(profiles, ignore_errors=True)
     profiles.mkdir(parents=True, exist_ok=True)
 
-    build_fixture(FIXTURE)
+    if args.background:
+        # 真实图放在缓存目录并由 vite 直接托管（fixtures/ 与 .cache/ 都在 gitignore 里）
+        served = CACHE / f"background{args.background.suffix.lower() or '.png'}"
+        shutil.copyfile(args.background, served)
+        bg_param = f"/tests/visual/.cache/{served.name}"
+        background_note = f"真实背景图 {args.background.name}"
+    else:
+        build_fixture(FIXTURE)
+        bg_param = "/tests/visual/fixtures/background.png"
+        background_note = "合成 fixture（深色调压力图）"
+
     browser = find_browser()
     server = start_vite()
 
@@ -295,7 +323,10 @@ def main() -> int:
                     ink_png = shots / f"{tag}-ink.png"
                     plain_png = shots / f"{tag}-plain.png"
                     full_png = shots / f"{tag}-full.png"
-                    base = f"{HARNESS_URL}?mode={mode}&theme={theme}"
+                    base = (
+                        f"{HARNESS_URL}?mode={mode}&theme={theme}"
+                        f"&bg={urllib.parse.quote(bg_param)}&opacity={args.opacity}"
+                    )
                     # 实测帧：去光晕（只看墨迹）；基准帧：文字全透明；另拍一张完整渲染供人眼复核
                     shot(browser, f"{base}&halo=0", (width, height), ink_png, profiles / f"{tag}-a")
                     shot(browser, f"{base}&plain=1", (width, height), plain_png, profiles / f"{tag}-b")
@@ -313,7 +344,7 @@ def main() -> int:
     finally:
         stop_vite(server)
 
-    report = render_report(rows)
+    report = render_report(rows, background_note, args.opacity)
     report_path = CACHE / "report.md"
     report_path.write_text(report, encoding="utf-8")
     print()
@@ -322,12 +353,14 @@ def main() -> int:
     return 0
 
 
-def render_report(rows: list[dict[str, object]]) -> str:
+def render_report(rows: list[dict[str, object]], background_note: str, opacity: float) -> str:
     if not rows:
         return "没有采集到任何数据。"
 
     lines = [
         "# 多端阅读可读性实测",
+        "",
+        f"底图：{background_note}，背景不透明度 {opacity:.2f}。",
         "",
         "指标：文字帧（去光晕，只看墨迹）与同布局背景帧逐像素对比。",
         "核心笔画按「局部最强墨迹的 ≥80%」选出（覆盖率与底色亮暗无关），",

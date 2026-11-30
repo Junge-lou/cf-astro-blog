@@ -16,6 +16,8 @@
 		  mode=clear|frost   clear = 文章面板透明度拖到 0 + html[data-surface="clear"]
 		  theme=light|dark   data-theme
 		  plain=1            把所有正文文字设为透明并去掉光晕（用于取「纯背景」基准帧）
+		  bg=<path>          换成真实背景图（默认 fixtures/background.png）
+		  opacity=0..1       背景图不透明度（默认 0.5），对应站点外观里的「透明度」反值
 		-->
 		<link rel="stylesheet" href="/src/styles/global.css" />
 		<style>
@@ -67,6 +69,7 @@
 	<body class="site-shell site-shell-has-background-image">
 		<div class="site-background" aria-hidden="true">
 			<img
+				id="harness-bg"
 				src="/tests/visual/fixtures/background.png"
 				alt=""
 				class="site-background-image"
@@ -137,6 +140,18 @@
 			if (plain) root.dataset.plain = "";
 			if (params.get("halo") === "0") root.dataset.halo = "0";
 
+			// 背景图与不透明度可覆写：实测线上配置（例如近乎纯白的图 + 73%）
+			// 时不能再用默认 fixture/50%，否则量不出真实问题。
+			const bgImage = document.getElementById("harness-bg");
+			const bgPath = params.get("bg");
+			const bgOpacity = Number(params.get("opacity") ?? "0.5");
+			if (bgImage) {
+				if (bgPath) bgImage.src = bgPath;
+				if (Number.isFinite(bgOpacity) && bgOpacity >= 0 && bgOpacity <= 1) {
+					bgImage.style.setProperty("--bg-opacity", String(bgOpacity));
+				}
+			}
+
 			// 与 Base.astro 的 surfaceStyle 同构：透明度 / 模糊由设置注入到 body 上
 			document.body.style.cssText = [
 				"--hero-card-opacity: 14",
@@ -148,7 +163,6 @@
 			].join(";");
 
 			// 供脚本判断「页面已按预期配置」的哨兵
-			document.documentElement.dataset.ready = `${mode}-${theme}${plain ? "-plain" : ""}`;
-		</script>
+			document.documentElement.dataset.ready = `${mode}-${theme}${plain ? "-plain" : ""}`;		</script>
 	</body>
 </html>

@@ -102,6 +102,8 @@ export function loginPage(options: LoginPageOptions = {}): string {
 			--glow-a: rgb(0 86 179 / 0.34);
 			--glow-b: rgb(0 71 171 / 0.24);
 			--glass-opacity: 0.13;
+			/* 与 global.css 同名的背景图压暗系数：登录页自带一份背景样式，必须同步 */
+			--bg-dark-brightness: 1;
 		}
 
 		/* JS 设置 data-theme 的精确覆盖 */
@@ -122,6 +124,7 @@ export function loginPage(options: LoginPageOptions = {}): string {
 			--glow-a: rgb(107 155 255 / 0.34);
 			--glow-b: rgb(60 105 205 / 0.38);
 			--glass-opacity: 0.16;
+			--bg-dark-brightness: 0.45;
 		}
 
 		/* 系统深色模式兜底（未访问博客/无 localStorage 时）*/
@@ -269,7 +272,7 @@ export function loginPage(options: LoginPageOptions = {}): string {
 			object-fit: cover;
 			object-position: center center;
 			opacity: var(--bg-opacity, 0.5);
-			filter: blur(var(--bg-blur)) saturate(1.2);
+			filter: blur(var(--bg-blur)) saturate(1.2) brightness(var(--bg-dark-brightness, 1));
 			transform-origin: center center;
 			transform: translate3d(
 					calc((50 - var(--bg-focus-x)) * 0.02 * var(--bg-focus-travel)),

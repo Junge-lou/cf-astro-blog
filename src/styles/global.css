@@ -125,6 +125,15 @@
 	 */
 	--surface-halo-color: rgba(219, 230, 247, 0.85);
 	/*
+	 * 深色模式对背景图的亮度压缩（1 = 原样）。
+	 * 深色主题的正文是近白色（#eef4ff，相对亮度 0.90），而背景图可能是一张近乎纯白的
+	 * 照片（线上那张 p50 ≈ 0.95）。白字压白图时实测正文对比度只有 1.2–1.5:1：
+	 * 面板地板（0.12 的纯透明 / 0.45 的磨砂）只是把白图压成浅灰，救不回来。
+	 * brightness() 直接乘在图片像素上，与用户设置的背景不透明度解耦，
+	 * 所以哪怕把不透明度拉到 100%，白字也仍在 AA 之上。浅色主题保持 1（深字压亮图是合格的）。
+	 */
+	--bg-dark-brightness: 1;
+	/*
 	 * 玻璃基色是真正的白（不再是和页面底色相同的 228,238,253）。
 	 * 页面底色 = 饱和的钴白，卡片 = 白色玻璃，层级自然分层。
 	 */
@@ -260,6 +269,8 @@
 	--color-bg: #061424;
 	/* 纯透明模式的文字光晕：#061424 的 85% 不透明版本 */
 	--surface-halo-color: rgba(6, 20, 36, 0.85);
+	/* 背景图亮度压缩系数，见 :root 里的长注释 */
+	--bg-dark-brightness: 0.45;
 	--color-bg-secondary: rgb(var(--glass-surface-rgb) / 0.38);
 	--color-bg-tertiary: rgb(var(--glass-surface-rgb) / 0.24);
 	--color-surface-elevated: rgb(var(--glass-surface-rgb) / 0.55);
@@ -294,6 +305,7 @@
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme="light"]) {
 		--color-bg: #061424;
+		--bg-dark-brightness: 0.45;
 		--color-bg-secondary: rgb(var(--glass-surface-rgb) / 0.7);
 		--color-bg-tertiary: rgb(var(--glass-surface-rgb) / 0.82);
 		--color-surface-elevated: rgb(var(--glass-surface-rgb) / 0.92);
@@ -654,7 +666,8 @@ body.site-shell-has-background-image .site-background::after {
 	object-fit: cover;
 	object-position: center center;
 	opacity: var(--bg-opacity, 0.72);
-	filter: blur(var(--bg-blur)) saturate(1.2);
+	/* brightness 放最后：前面的模糊/饱和与亮度互不干扰，深色主题只改这一项 */
+	filter: blur(var(--bg-blur)) saturate(1.2) brightness(var(--bg-dark-brightness, 1));
 	transform-origin: center center;
 	transform: translate3d(
 			calc((50 - var(--bg-focus-x)) * 0.02 * var(--bg-focus-travel)),
@@ -885,6 +898,12 @@ html[data-surface="clear"] {
 	--surface-min-alpha: 0.12;
 	--surface-tint-min-alpha: 0;
 	--surface-floor-alpha: 0.12;
+	/*
+	 * 纯透明模式下没有「第三层级」的余量：日期、标签、说明这些 muted 文字也压在背景图上，
+	 * 深色主题下 #a2aec6 在压暗后的照片上只有 ~3.5:1，而它全是最小的字号。
+	 * 统一抬到 secondary，层级靠字号与字重区分。
+	 */
+	--color-text-muted: var(--color-text-secondary);
 }
 
 /*
