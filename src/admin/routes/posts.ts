@@ -45,16 +45,17 @@ const posts = new Hono<AdminAppEnv>();
 type BlogDb = ReturnType<typeof getDb>;
 
 // 公开内容发生变化（发布/更新/删除/恢复）：
-// 1. 递增 KV 内容版本号，让边缘缓存立即失效（SSR 页面直读 D1，无需重新部署）
-// 2. 触发 GitHub Actions 轻量任务，用长期验证过的脚本补发 Webmention（不做整站构建）
+// 1. 递增 KV 内容版本号，让 SSR 页面（/blog、/blog/<slug>、/search）的边缘缓存立即失效
+// 2. 触发 GitHub Actions 做一次完整构建部署：首页/友链/说说/RSS/sitemap 是预渲染产物，
+//    不重建就不会更新（重建完成后按 slug 补发 Webmention）
 async function handlePublicContentChange(
 	c: Context<AdminAppEnv>,
 	hookPayload: { event: string; postId?: number; postSlug?: string; postStatus?: string },
 ): Promise<void> {
 	// 两件事互不依赖：先启动钩子，再等版本号，避免继续串行叠加延迟。
 	//
-	// 部署钩子最长会等 6 秒（见 src/admin/lib/deploy-hook.ts 的超时），而它只负责
-	// 让 GitHub Actions 补发 Webmention——失败仅打日志、不影响保存结果，
+	// 部署钩子最长会等 6 秒（见 src/admin/lib/deploy-hook.ts 的超时），它只负责
+	// 让 GitHub Actions 跑重建并补发 Webmention——失败仅打日志、不影响保存结果，
 	// 因此没理由让「保存文章」的请求等它，交给 waitUntil 在响应之后继续跑。
 	//
 	// 版本号递增留在关键路径上：它决定新内容对访客何时可见，属于正确性的一部分，
