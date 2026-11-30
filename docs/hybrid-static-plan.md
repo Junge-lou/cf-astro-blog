@@ -468,7 +468,7 @@ curl.exe -sS -o NUL -D - https://ffaff.fun/blog/11月周记-其四 | Select-Stri
 | 0.4 | 定位为 Astro ClientRouter 的空哨兵脚本，未放宽 CSP，仅记录 |
 | 1 | 新增 `scripts/export-build-data.ts`、`src/lib/build-data.ts`；快照写入 `src/generated/build-data.json`（已 gitignore） |
 | 2 | `Base.astro` / `Post.astro` 改为接收 `appearance`；新增 `src/lib/appearance-loader.ts` 供 SSR 页面使用 |
-| 3 | `/blog/[slug]`、`/`、`/friends`、`/shuoshuo`、`/rss.xml`、`/sitemap.xml`、`/robots.txt` 已预渲染 |
+| 3 | `/`、`/friends`、`/shuoshuo`、`/rss.xml`、`/sitemap.xml`、`/robots.txt` 已预渲染；`/blog/[slug]` 暂时保留 SSR（原因见下） |
 | 4 | 新增 `POST /api/posts/:slug/view`（`src/admin/routes/public-posts.ts`）+ 文章页客户端上报 |
 | 5 | 后台 dispatch 改为完整构建部署；Webmention 传入具体 slug |
 | 6 | CSP 抽到 `src/lib/csp-policy.ts`；`public/_headers` 用 `/*` 声明预渲染页面的安全头，并加单测防漂移 |
@@ -510,3 +510,27 @@ curl.exe -sS -o NUL -D - https://ffaff.fun/blog/11月周记-其四 | Select-Stri
    文件会在后续部署里被误判为"已上传"而跳过，线上表现为 404。
    现在 `astro.config.mjs` 通过 `vite.define` 注入 `__BUILD_ID__`，Base 布局把它写成
    `<meta name="build-id">`，保证每次部署的 HTML 内容都变化、都会重新上传。
+
+### 尚未解决：`/blog/*.html` 在线上 404
+
+本地 `wrangler dev` 与本地构建都正常（`/blog/<slug>` 200、canonical 正确），但线上
+`https://ffaff.fun/blog/webmention.html`、`/blog/webmention` 一律 404，而同一批部署里的
+`/friends`、`/shuoshuo`、`/blog/<slug>.txt` 都能正常由 assets 层返回。
+
+已排除：预渲染产物存在且有 build-id、部署日志显示 36 个 `/blog/*.html` 全部上传成功、
+`_headers` 规则解析正常。怀疑是 Cloudflare 侧的路由/资产清单问题（例如 zone 上遗留的
+`/blog/*` Workers Route，或资产清单对子目录 HTML 的处理），需要 dashboard/API 权限确认。
+
+为避免线上回归，`/blog/[slug]` 已恢复为 SSR：保留原有的 D1 查询、410 与浏览量计数逻辑，
+只额外传入 `appearance`。其余静态化（首页/友链/说说/订阅文件）保持不变。
+
+复现步骤：
+
+```bash
+curl -I https://ffaff.fun/blog/webmention            # 404
+curl -I https://ffaff.fun/blog/webmention.html       # 404
+curl -I https://ffaff.fun/friends                    # 200（同一批部署）
+```
+
+下一步建议：在 Cloudflare Dashboard → 该 Worker 的 **Triggers/Routes** 与
+**Static Assets** 面板确认是否存在 `/blog/*` 路由；若有，删除后重新部署即可恢复文章页静态化。

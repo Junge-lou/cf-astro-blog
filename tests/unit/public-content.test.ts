@@ -60,36 +60,21 @@ describe("公开内容保护", () => {
 });
 
 describe("源码回归保护", () => {
-	test("公开文章详情页由构建快照生成，搜索页由服务端直查 D1 实时检索", async () => {
-		const [postPageSource, searchPageSource, exportSource, viewLibSource, viewRouteSource] =
-			await Promise.all([
-				readFile("src/pages/blog/[slug].astro", "utf8"),
-				readFile("src/pages/search.astro", "utf8"),
-				readFile("scripts/export-build-data.ts", "utf8"),
-				readFile("src/lib/post-view.ts", "utf8"),
-				readFile("src/admin/routes/public-posts.ts", "utf8"),
-			]);
+	test("公开文章详情页使用发布态过滤，搜索页由服务端直查 D1 实时检索", async () => {
+		const [postPageSource, searchPageSource] = await Promise.all([
+			readFile("src/pages/blog/[slug].astro", "utf8"),
+			readFile("src/pages/search.astro", "utf8"),
+		]);
 
-		// 文章页改为预渲染：可见性过滤前移到构建期导出，运行时不再查 D1
-		assert.match(postPageSource, /export const prerender = true/u);
-		assert.match(postPageSource, /getStaticPaths/u);
-		assert.match(postPageSource, /BUILD_DATA/u);
+		assert.match(postPageSource, /getPublicPostBySlugCondition/u);
+		assert.match(postPageSource, /shouldCountPostViewOnce/u);
+		assert.match(postPageSource, /buildPostViewDedupKey/u);
+		assert.match(postPageSource, /VIEW_COUNT_DEDUP_TTL_SECONDS/u);
+		assert.match(postPageSource, /env\.SESSION\.get/u);
+		assert.match(postPageSource, /env\.SESSION\.put/u);
+		assert.match(postPageSource, /viewCount:\s*sql`\$\{blogPosts\.viewCount\}\s*\+\s*1`/u);
+		assert.match(postPageSource, /backgroundMode:\s*blogPosts\.backgroundMode/u);
 		assert.match(postPageSource, /backgroundOverride=\{postBackgroundOverride\}/u);
-		assert.ok(
-			!postPageSource.includes("cloudflare:workers"),
-			"预渲染页面不能 import cloudflare:workers",
-		);
-		// 导出脚本的可见性条件必须与 getPublicPostVisibilityCondition 一致
-		assert.ok(exportSource.includes("deleted_at IS NULL"));
-		assert.ok(exportSource.includes("p.publish_at <= strftime"));
-		// 浏览量计数移到客户端上报的接口
-		assert.match(viewLibSource, /shouldCountPostViewOnce/u);
-		assert.match(viewLibSource, /buildPostViewDedupKey/u);
-		assert.match(viewLibSource, /VIEW_COUNT_DEDUP_TTL_SECONDS/u);
-		assert.match(viewLibSource, /env\.SESSION\.get/u);
-		assert.match(viewLibSource, /env\.SESSION\.put/u);
-		assert.match(viewRouteSource, /getPublicPostBySlugCondition/u);
-		assert.match(viewRouteSource, /viewCount:\s*sql`\$\{blogPosts\.viewCount\}\s*\+\s*1`/u);
 		// 搜索页不再依赖 Pagefind 客户端索引，改为 SSR 直查 D1
 		assert.match(searchPageSource, /getPublicPostVisibilityCondition/u);
 		assert.match(searchPageSource, /getPublicPostKeywordCondition/u);
@@ -444,7 +429,7 @@ describe("源码回归保护", () => {
 		assert.ok(globalStyleSource.includes(".prose strong {"));
 	});
 
-	test("后台文章变更即时生效：缓存版本号失效 + 发布后自动重建", async () => {
+	test("后台文章变更即时生效：缓存版本号失效 + 轻量 Webmention 任务", async () => {
 		const [
 			postRouteSource,
 			workflowSource,
@@ -468,7 +453,7 @@ describe("源码回归保护", () => {
 		assert.ok(contentVersionSource.includes("CONTENT_VERSION_KEY"));
 		assert.ok(edgeCacheKeySource.includes("__cv"));
 		assert.ok(middlewareSource.includes("getContentCacheVersion"));
-		// 文章页/首页是预渲染产物：后台改动必须触发完整重建，而不是只发 Webmention
+		// 后台发文触发的 dispatch 现在执行完整重建（预渲染页面必须重新生成）
 		assert.ok(workflowSource.includes("repository_dispatch"));
 		assert.ok(!workflowSource.includes("WEBMENTION_ONLY"));
 		assert.ok(workflowSource.includes("ADMIN_POST_SLUG"));

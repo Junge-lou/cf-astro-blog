@@ -13,7 +13,6 @@ import { mediaRoutes } from "./routes/media";
 import { postsRoutes } from "./routes/posts";
 import { publicAiRoutes } from "./routes/public-ai";
 import { publicAnalyticsRoutes } from "./routes/public-analytics";
-import { publicPostRoutes } from "./routes/public-posts";
 import { shuoshuoRoutes } from "./routes/shuoshuo";
 
 const app = new Hono<AdminAppEnv>();
@@ -84,7 +83,6 @@ app.use("*", async (c, next) => {
 
 app.route("/auth", authRoutes);
 app.route("/analytics", publicAnalyticsRoutes);
-app.route("/posts", publicPostRoutes);
 app.route("/ai", publicAiRoutes);
 app.route("/mcp", mcpRoutes);
 app.route("/admin", dashboardRoutes);
