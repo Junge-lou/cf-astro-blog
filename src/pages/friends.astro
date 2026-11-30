@@ -1,19 +1,11 @@
 ---
-import { env } from "cloudflare:workers";
-import { asc, eq } from "drizzle-orm";
-import { friendLinks } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
-import { getDb } from "@/lib/db";
+import { BUILD_DATA } from "@/lib/build-data";
 
-let approvedLinks: Array<{
-	id: number;
-	name: string;
-	siteUrl: string;
-	avatarUrl: string | null;
-	avatarProxyUrl?: string | null;
-	description: string;
-	contact: string;
-}> = [];
+// 友链是低频更新的只读页面：构建期生成，运行时不再查 D1。
+export const prerender = true;
+
+const siteAppearance = BUILD_DATA.appearance;
 
 function buildFriendAvatarProxyUrl(url: string | null): string | null {
 	if (!url) {
@@ -23,31 +15,17 @@ function buildFriendAvatarProxyUrl(url: string | null): string | null {
 	return `/api/friend-links/avatar?url=${encodeURIComponent(url)}`;
 }
 
-try {
-	const db = getDb(env.DB);
-
-	approvedLinks = await db
-		.select({
-			id: friendLinks.id,
-			name: friendLinks.name,
-			siteUrl: friendLinks.siteUrl,
-			avatarUrl: friendLinks.avatarUrl,
-			description: friendLinks.description,
-			contact: friendLinks.contact,
-		})
-		.from(friendLinks)
-		.where(eq(friendLinks.status, "approved"))
-		.orderBy(asc(friendLinks.name));
-	approvedLinks = approvedLinks.map((item) => ({
-		...item,
-		avatarProxyUrl: buildFriendAvatarProxyUrl(item.avatarUrl),
-	}));
-} catch {
-	// D1 未绑定时回退为空列表
-}
+const approvedLinks = BUILD_DATA.friends.map((item) => ({
+	...item,
+	avatarProxyUrl: buildFriendAvatarProxyUrl(item.avatarUrl),
+}));
 ---
 
-<Base title="友链" description="展示已经通过审核的友情链接。友链申请请从入口卡片进入独立页面。">
+<Base
+	title="友链"
+	description="展示已经通过审核的友情链接。友链申请请从入口卡片进入独立页面。"
+	appearance={siteAppearance}
+>
 	<section class="friends-hero glass-panel">
 		<span class="section-kicker">友情链接</span>
 		<h1 class="page-title">友链</h1>

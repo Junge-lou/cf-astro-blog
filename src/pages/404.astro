@@ -1,11 +1,17 @@
 ---
 import Base from "@/layouts/Base.astro";
+import { loadSiteAppearance } from "@/lib/appearance-loader";
 
 Astro.response.status = 404;
+const siteAppearance = await loadSiteAppearance();
 const missingPath = Astro.url.pathname || "/";
 ---
 
-<Base title="404 - 页面不存在" description="页面不存在，不过你可以试试这个终端彩蛋。">
+<Base
+	title="404 - 页面不存在"
+	description="页面不存在，不过你可以试试这个终端彩蛋。"
+	appearance={siteAppearance}
+>
 	<section
 		class="not-found-terminal glass-panel"
 		data-not-found-terminal="true"

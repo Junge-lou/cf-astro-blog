@@ -37,8 +37,9 @@ describe("首页灵动交互保护", () => {
 		const homePageSource = await readFile("src/pages/index.astro", "utf8");
 
 		assert.match(homePageSource, /置顶文章/u);
-		assert.match(homePageSource, /eq\(blogPosts\.isPinned, true\)/u);
-		assert.match(homePageSource, /eq\(blogPosts\.isPinned, false\)/u);
+		// 首页改为读构建快照，不再在请求时查 D1；置顶与最近更新仍然分开取
+		assert.match(homePageSource, /filter\(\(post\) => post\.isPinned\)/u);
+		assert.match(homePageSource, /filter\(\(post\) => !post\.isPinned\)/u);
 		assert.match(homePageSource, /recentSectionSubheading/u);
 	});
 

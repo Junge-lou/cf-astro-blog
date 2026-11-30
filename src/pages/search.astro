@@ -6,6 +6,7 @@ import PostCard from "@/components/PostCard.astro";
 import SearchBox from "@/components/Search.astro";
 import { blogCategories, blogPosts, blogPostTags, blogTags } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
+import { loadSiteAppearance } from "@/lib/appearance-loader";
 import { getDb } from "@/lib/db";
 import { estimateArticleReadStats } from "@/lib/format";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/lib/public-content";
 import { sanitizeSlug } from "@/lib/security";
 
+const siteAppearance = await loadSiteAppearance();
 const SEARCH_RESULT_LIMIT = 50;
 
 function normalizeDateInput(value: string | null): string {
@@ -183,7 +185,7 @@ const activeFilters = [
 ].filter(Boolean);
 ---
 
-<Base title="搜索" description="实时检索站内已发布文章的标题、摘要与正文">
+<Base title="搜索" description="实时检索站内已发布文章的标题、摘要与正文" appearance={siteAppearance}>
 	<section
 		class="search-hero search-hero-depth glass-panel"
 		data-tilt-card

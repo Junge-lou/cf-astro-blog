@@ -5,13 +5,24 @@ import { defineConfig } from "astro/config";
 export default defineConfig({
 	output: "server",
 	compressHTML: true,
-	// prefetchAll 会在链接进入视口的 300ms 后预取**每一个**站内链接：
-	// /blog 一屏 10 张卡片、每张最多 4 个链接，等于每次浏览归档页都预取
-	// 10 个完整 SSR 文档（每个都查一次 D1）。hover 策略只预取用户真正
-	// 指向的链接，配合 max-age=300 的缓存已足够消除点击延迟。
-	prefetch: {
-		defaultStrategy: "hover",
+	// 预渲染页面输出为 `blog/<slug>.html`（而不是 `blog/<slug>/index.html`）。
+	// 静态资源层的默认路由（auto-trailing-slash）对 "文件" 形式的 URL 直接 200，
+	// 对 "目录 index" 形式会 307 到带尾斜杠的地址 —— 而本站的规范 URL 不带尾斜杠，
+	// 多一次跳转就多一次跨境往返。
+	build: {
+		format: "file",
 	},
+	// 关闭 Astro prefetch。
+	//
+	// 原因：Cloudflare 会拒绝对"会落到 Worker 的请求"做 speculation prefetch，
+	// 响应是 503 + `Cf-Speculation-Refused: prefetch refused: disabled for worker requests`。
+	// 也就是说 `prefetchStrategy: "hover"` 在本站从未生效，每次页面访问还额外发出
+	// 4–10 个必然失败的请求（见 docs/china-access-performance.md）。
+	//
+	// 静态化完成后页面由 assets 层直接返回，届时可以复测 prefetch 是否恢复；
+	// 若要恢复，优先用 fetch(url, { priority: "low" }) 自行预取，不要用
+	// `<link rel="prefetch">`（它带 Sec-Purpose，会被同样拒绝）。
+	prefetch: false,
 	adapter: cloudflare({}),
 	site: "https://ffaff.fun",
 	vite: {

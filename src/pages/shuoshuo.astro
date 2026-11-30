@@ -1,32 +1,16 @@
 ---
-import { env } from "cloudflare:workers";
-import { desc, eq } from "drizzle-orm";
-import { shuoshuoPosts } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
-import { getDb } from "@/lib/db";
+import { BUILD_DATA } from "@/lib/build-data";
 import { formatDate } from "@/lib/format";
 
-interface ShuoshuoRow {
-	content: string;
-	createdAt: string;
-}
+// 说说同样只读 D1：构建期生成，发布后由重建流程更新。
+export const prerender = true;
 
-let shuoshuoList: ShuoshuoRow[] = [];
-
-try {
-	const db = getDb(env.DB);
-	shuoshuoList = await db
-		.select({ content: shuoshuoPosts.content, createdAt: shuoshuoPosts.createdAt })
-		.from(shuoshuoPosts)
-		.where(eq(shuoshuoPosts.status, "published"))
-		.orderBy(desc(shuoshuoPosts.createdAt))
-		.limit(20);
-} catch {
-	// D1 未绑定时保持空列表
-}
+const siteAppearance = BUILD_DATA.appearance;
+const shuoshuoList = BUILD_DATA.shuoshuo;
 ---
 
-<Base title="说说" description="日常说说，轻量记录生活与想法。">
+<Base title="说说" description="日常说说，轻量记录生活与想法。" appearance={siteAppearance}>
 
 		{shuoshuoList.length > 0 ? (
 			<div class="shuoshuo-grid">

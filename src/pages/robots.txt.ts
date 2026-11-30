@@ -1,6 +1,9 @@
 import type { APIRoute } from "astro";
 import { siteConfig } from "@/lib/types";
 
+// robots.txt 内容固定：构建期生成即可。
+export const prerender = true;
+
 const disallowPaths = ["/api/auth", "/api/admin", "/admin"];
 
 export const GET: APIRoute = () => {

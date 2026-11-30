@@ -4,10 +4,13 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import PostCard from "@/components/PostCard.astro";
 import { blogCategories, blogPosts } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
+import { loadSiteAppearance } from "@/lib/appearance-loader";
 import { getDb } from "@/lib/db";
 import { parseBlogCategory, parseBlogPage } from "@/lib/edge-cache-key";
 import { estimateArticleReadStats } from "@/lib/format";
 import { getPublicPostVisibilityCondition } from "@/lib/public-content";
+
+const siteAppearance = await loadSiteAppearance();
 
 // 分页与分类的解析规则**必须**与边缘缓存键的归一化完全一致，否则会出现
 // "缓存键相同、渲染结果不同"的错位。两者共用 @/lib/edge-cache-key 的实现：
@@ -124,7 +127,7 @@ const pageDescription = activeCategoryName
 	: "按时间顺序浏览全部已发布文章";
 ---
 
-<Base title={pageTitle} description={pageDescription}>
+<Base title={pageTitle} description={pageDescription} appearance={siteAppearance}>
 	<section
 		class="archive-hero archive-hero-depth glass-panel"
 		data-tilt-card

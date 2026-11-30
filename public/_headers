@@ -134,3 +134,27 @@
 
 /brand-avatar-static.webp
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+# ── 预渲染 HTML 的安全头 ────────────────────────────────────────────────
+
+# 预渲染页面（/、/blog/<slug>、/friends、/shuoshuo）由 assets 层直接返回，
+# **不经过 Worker**，因此 src/middleware.ts 注入的 CSP 不会生效。
+# 下面的值与 src/lib/csp-policy.ts 的 buildPublicContentSecurityPolicy() 逐字节一致，
+# tests/unit/static-headers.test.ts 会守住这个一致性。
+
+/*
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self' https://webmention.io; media-src 'self' https: data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: https://assets.ericterminal.com https://pic.ffaff.fun https://junge-lou.github.io https://typora-piclists.oss-cn-shenzhen.aliyuncs.com https://ffaff-1387930382.cos.ap-guangzhou.myqcloud.com; font-src 'self' data: https:; connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://webmention.io https://momo-backend-worker.kiwi-blog.workers.dev https://open.motues.top; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com https://www.youtube.com https://player.bilibili.com https://webmention.io
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+
+# ── 预渲染的订阅文件 ────────────────────────────────────────────────────
+
+/rss.xml
+  Cache-Control: public, max-age=1800, stale-while-revalidate=86400
+
+/sitemap.xml
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/robots.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400

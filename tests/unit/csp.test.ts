@@ -73,7 +73,7 @@ describe("CSP img-src 白名单", () => {
  */
 describe("CSP form-action", () => {
 	test("公共页面放行 webmention.io 的表单提交", async () => {
-		const source = await readFile("src/middleware.ts", "utf8");
+		const source = await readFile("src/lib/csp-policy.ts", "utf8");
 		assert.match(source, /form-action 'self' https:\/\/webmention\.io/u);
 	});
 
@@ -95,7 +95,7 @@ describe("CSP form-action", () => {
  * 人畜无害的报错。视频/音频统一由 `media-src` 管辖。
  */
 describe("CSP 指令合法性", () => {
-	const POLICY_SOURCES = ["src/middleware.ts", "src/admin/app.ts"];
+	const POLICY_SOURCES = ["src/lib/csp-policy.ts", "src/admin/app.ts"];
 
 	test("两份策略都不包含不存在的 video-src 指令", async () => {
 		for (const path of POLICY_SOURCES) {
@@ -130,7 +130,7 @@ describe("CSP 指令合法性", () => {
  */
 describe("CSP 评论区", () => {
 	test("脚本源放行 WASM 编译，且组件不再来自外域", async () => {
-		const source = await readFile("src/middleware.ts", "utf8");
+		const source = await readFile("src/lib/csp-policy.ts", "utf8");
 		assert.match(source, /"'wasm-unsafe-eval'"/u, "缺少 'wasm-unsafe-eval'，HashWX 验证会失败");
 		assert.ok(
 			!source.includes("cdn.jsdelivr.net"),
@@ -139,13 +139,13 @@ describe("CSP 评论区", () => {
 	});
 
 	test("放行 blob: worker，保住并行求解的快速路径", async () => {
-		const source = await readFile("src/middleware.ts", "utf8");
+		const source = await readFile("src/lib/csp-policy.ts", "utf8");
 		assert.match(source, /"worker-src 'self' blob:"/u, "缺少 worker-src blob:，PoW 会退回主线程");
 		assert.ok(!source.includes('"worker-src *"'), "worker-src 不能写成通配，只放行 blob: 即可");
 	});
 
 	test("connect-src 引用 comment.ts 的常量而不是另写一份地址", async () => {
-		const source = await readFile("src/middleware.ts", "utf8");
+		const source = await readFile("src/lib/csp-policy.ts", "utf8");
 		assert.ok(
 			source.includes("MOMO_COMMENT_API_URL"),
 			"connect-src 应引用 @/lib/comment 的 MOMO_COMMENT_API_URL",

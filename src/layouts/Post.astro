@@ -5,6 +5,7 @@ import WebmentionPanel from "@/components/WebmentionPanel.astro";
 import { formatDate } from "@/lib/format";
 import { buildInteractionMarkup, rsvpLabel } from "@/lib/post-interaction";
 import type { MarkdownTocItem } from "@/lib/security";
+import type { SiteAppearance } from "@/lib/site-appearance";
 import Base from "./Base.astro";
 // KaTeX 只服务正文里的数学公式，因此只在文章详情页（本布局的唯一使用者）
 // 引入。此前它被放在 src/styles/global.css，导致 8 个字体家族、20 条
@@ -17,6 +18,8 @@ interface Props {
 	description?: string;
 	image?: string;
 	canonicalUrl?: string;
+	/** 站点外观（预渲染时由构建快照提供，见 Base.astro 的说明） */
+	appearance?: SiteAppearance;
 	publishedAt?: string;
 	authorName?: string;
 	categoryName?: string;
@@ -44,6 +47,7 @@ const {
 	description,
 	image,
 	canonicalUrl,
+	appearance,
 	publishedAt,
 	authorName,
 	categoryName,
@@ -101,6 +105,7 @@ const hasToc = tocEntries.length > 0;
 	description={description}
 	image={image}
 	canonicalUrl={canonicalUrl}
+	appearance={appearance}
 	backgroundOverride={backgroundOverride}
 >
 	<article

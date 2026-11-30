@@ -1,20 +1,19 @@
 ---
-import { env } from "cloudflare:workers";
-import { and, asc, count, desc, eq } from "drizzle-orm";
 import BillSheet from "@/components/bill/BillSheet.astro";
 import PostCard from "@/components/PostCard.astro";
-import { blogCategories, blogPosts } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
-import { type BillSettings, DEFAULT_BILL_SETTINGS, getBillSettings } from "@/lib/bill-settings";
-import { getDb } from "@/lib/db";
-import { estimateArticleReadStats, formatDate } from "@/lib/format";
-import { getPublicPostVisibilityCondition } from "@/lib/public-content";
 import {
-	DEFAULT_SITE_APPEARANCE,
-	getSiteAppearance,
-	resolveSiteDescriptionFromAppearance,
-} from "@/lib/site-appearance";
+	BUILD_DATA,
+	type BuildPost,
+	compareByPinnedOrder,
+	compareByPublishedDesc,
+} from "@/lib/build-data";
+import { estimateArticleReadStats, formatDate } from "@/lib/format";
+import { resolveSiteDescriptionFromAppearance } from "@/lib/site-appearance";
 import { siteConfig } from "@/lib/types";
+
+// 首页是只读页面：构建期生成，运行时不再查 D1。
+export const prerender = true;
 
 interface HomePostCardRow {
 	title: string;
@@ -30,27 +29,26 @@ interface HomePostCardRow {
 	estimatedReadingMinutes: number;
 }
 
-let pinnedPosts: HomePostCardRow[] = [];
-let recentPosts: HomePostCardRow[] = [];
-let categories: { id: number; name: string; slug: string }[] = [];
-let homepageAppearance = DEFAULT_SITE_APPEARANCE;
-// 票面几何/文案/字高由后台维护；读失败时退到代码里的默认票面
-let billSettings: BillSettings = DEFAULT_BILL_SETTINGS;
-// 首页"已发布 N 篇"必须等于归档页的总数，因此单独 count：
-// 用 pinned.length + recent.length 只能得到"首页展示了几张"。
-let totalPostCount = 0;
+const homepageAppearance = BUILD_DATA.appearance;
+// 票面几何/文案/字高由后台维护；快照里缺失时退到代码里的默认票面。
+const billSettings = BUILD_DATA.billSettings;
+const categories = BUILD_DATA.categories;
+// "已发布 N 篇"必须等于归档页总数，直接取快照长度。
+const totalPostCount = BUILD_DATA.posts.length;
 
-function toHomePostCardRow(row: {
-	title: string;
-	slug: string;
-	content: string;
-	excerpt: string | null;
-	publishedAt: string | null;
-	authorName: string | null;
-	categoryName: string | null;
-	featuredImageKey: string | null;
-	featuredImageAlt: string | null;
-}): HomePostCardRow {
+const pinnedPosts: HomePostCardRow[] = [...BUILD_DATA.posts]
+	.filter((post) => post.isPinned)
+	.sort(compareByPinnedOrder)
+	.slice(0, 3)
+	.map(toHomePostCardRow);
+
+const recentPosts: HomePostCardRow[] = [...BUILD_DATA.posts]
+	.filter((post) => !post.isPinned)
+	.sort(compareByPublishedDesc)
+	.slice(0, 6)
+	.map(toHomePostCardRow);
+
+function toHomePostCardRow(row: BuildPost): HomePostCardRow {
 	const readingStats = estimateArticleReadStats(row.content);
 
 	return {
@@ -66,67 +64,6 @@ function toHomePostCardRow(row: {
 		latinWordCount: readingStats.latinWordCount,
 		estimatedReadingMinutes: readingStats.estimatedReadingMinutes,
 	};
-}
-
-try {
-	const db = getDb(env.DB);
-	homepageAppearance = await getSiteAppearance(db);
-	billSettings = await getBillSettings(db);
-
-	categories = await db
-		.select({
-			id: blogCategories.id,
-			name: blogCategories.name,
-			slug: blogCategories.slug,
-		})
-		.from(blogCategories)
-		.orderBy(asc(blogCategories.name));
-
-	const pinnedRows = await db
-		.select({
-			title: blogPosts.title,
-			slug: blogPosts.slug,
-			content: blogPosts.content,
-			excerpt: blogPosts.excerpt,
-			publishedAt: blogPosts.publishedAt,
-			authorName: blogPosts.authorName,
-			categoryName: blogCategories.name,
-			featuredImageKey: blogPosts.featuredImageKey,
-			featuredImageAlt: blogPosts.featuredImageAlt,
-		})
-		.from(blogPosts)
-		.leftJoin(blogCategories, eq(blogPosts.categoryId, blogCategories.id))
-		.where(and(getPublicPostVisibilityCondition(), eq(blogPosts.isPinned, true)))
-		.orderBy(asc(blogPosts.pinnedOrder), desc(blogPosts.publishedAt), desc(blogPosts.createdAt))
-		.limit(3);
-	pinnedPosts = pinnedRows.map(toHomePostCardRow);
-
-	const recentRows = await db
-		.select({
-			title: blogPosts.title,
-			slug: blogPosts.slug,
-			content: blogPosts.content,
-			excerpt: blogPosts.excerpt,
-			publishedAt: blogPosts.publishedAt,
-			authorName: blogPosts.authorName,
-			categoryName: blogCategories.name,
-			featuredImageKey: blogPosts.featuredImageKey,
-			featuredImageAlt: blogPosts.featuredImageAlt,
-		})
-		.from(blogPosts)
-		.leftJoin(blogCategories, eq(blogPosts.categoryId, blogCategories.id))
-		.where(and(getPublicPostVisibilityCondition(), eq(blogPosts.isPinned, false)))
-		.orderBy(desc(blogPosts.publishedAt), desc(blogPosts.createdAt))
-		.limit(6);
-	recentPosts = recentRows.map(toHomePostCardRow);
-
-	const [countRow] = await db
-		.select({ value: count() })
-		.from(blogPosts)
-		.where(getPublicPostVisibilityCondition());
-	totalPostCount = Number(countRow?.value ?? 0);
-} catch {
-	// D1 未绑定时首页退化为空列表
 }
 
 const latestPost = [...pinnedPosts, ...recentPosts]
@@ -148,7 +85,7 @@ function isInternalHref(href: string) {
 }
 ---
 
-<Base title={siteConfig.name} description={homepageMetaDescription}>
+<Base title={siteConfig.name} description={homepageMetaDescription} appearance={homepageAppearance}>
 	<BillSheet
 		siteName={siteConfig.name}
 		portraitSrc="/brand-avatar.webp"

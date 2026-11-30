@@ -66,6 +66,9 @@ node_modules/.cache/
 # build analysis snapshot
 meta/.build-snapshot.json
 
+# 构建期内容快照（scripts/export-build-data.ts 生成；CI 在构建前覆盖）
+src/generated/build-data.json
+
 # DSH 会话回滚快照（本地协作工具产物，与项目本身无关）
 .dsh/
 

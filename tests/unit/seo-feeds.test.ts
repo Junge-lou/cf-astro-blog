@@ -23,16 +23,22 @@ describe("SEO 与订阅输出", () => {
 		assert.ok(source.includes("/sitemap.xml"));
 	});
 
-	test("RSS 源读取公开文章并输出标准响应头", async () => {
-		const source = await readFile("src/pages/rss.xml.ts", "utf8");
+	test("RSS 源由构建快照生成并输出标准响应头", async () => {
+		const [source, exportSource] = await Promise.all([
+			readFile("src/pages/rss.xml.ts", "utf8"),
+			readFile("scripts/export-build-data.ts", "utf8"),
+		]);
 
-		assert.ok(source.includes("getPublicPostVisibilityCondition"));
-		assert.ok(source.includes("getSiteAppearance"));
+		assert.ok(source.includes("export const prerender = true"));
+		assert.ok(source.includes("BUILD_DATA"));
 		assert.ok(source.includes("resolveSiteDescriptionFromAppearance"));
 		assert.ok(source.includes("buildRssXml"));
 		assert.ok(source.includes("application/rss+xml; charset=utf-8"));
 		assert.match(source, /encodeRouteParam\(post\.slug\)/u);
-		assert.ok(source.includes(".limit(30)"));
+		assert.ok(source.includes(".slice(0, 30)"));
+		// 可见性过滤在构建期导出时完成
+		assert.ok(exportSource.includes("deleted_at IS NULL"));
+		assert.ok(exportSource.includes("status = 'published'"));
 	});
 
 	test("RSS 构建器输出频道头像、全文与封面缩略图", () => {

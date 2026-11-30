@@ -18,10 +18,10 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.client_payload.source == 'admin-posts' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # 发文触发的 dispatch 只补发 Webmention（轻量，不构建不部署）；
-    # 代码推送 / 手动触发才执行完整构建部署。
+    # 全量构建 + 部署。后台发文触发的 dispatch 同样走完整流程：
+    # 文章页/首页已经是预渲染产物，不重建就不会更新。
     env:
-      WEBMENTION_ONLY: ${{ github.event_name == 'repository_dispatch' && '1' || '0' }}
+      ADMIN_POST_SLUG: ${{ github.event.client_payload.postSlug || '' }}
     steps:
       - name: 检出代码
         uses: actions/checkout@v7
@@ -40,13 +40,11 @@ jobs:
       # 部署前的质量门禁。此前这里直接跑 `npm run deploy`，没有任何门禁：
       # CI 变红也照样部署，而 ci.yml 与部署工作流是两条独立触发路径。
       - name: 质量门禁（类型检查 / Lint / 测试）
-        if: ${{ env.WEBMENTION_ONLY != '1' }}
         run: |
           npm run check
           npm test
 
       - name: 缓存 Astro/Vite 中间产物
-        if: ${{ env.WEBMENTION_ONLY != '1' }}
         uses: actions/cache@v6
         with:
           # 只缓存构建中间产物，**不缓存 dist**：
@@ -122,22 +120,21 @@ jobs:
           gh secret set CLOUDFLARE_REFRESH_TOKEN --repo "${{ github.repository }}" --body "$NEXT_REFRESH_TOKEN"
 
       - name: 执行部署
-        if: ${{ env.WEBMENTION_ONLY != '1' && steps.cf_token.outputs.skip != 'true' }}
+        if: ${{ steps.cf_token.outputs.skip != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ steps.cf_token.outputs.token }}
         run: npm run deploy
 
-      - name: 代码部署后补发 Webmention
-        if: ${{ env.WEBMENTION_ONLY != '1' && steps.cf_token.outputs.skip != 'true' }}
+      - name: 部署后补发 Webmention
+        if: ${{ steps.cf_token.outputs.skip != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ steps.cf_token.outputs.token }}
-        run: node scripts/send-webmentions.mjs --remote
-
-      - name: 发文触发的 Webmention 轻量任务
-        if: ${{ env.WEBMENTION_ONLY == '1' && steps.cf_token.outputs.skip != 'true' }}
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ steps.cf_token.outputs.token }}
-        run: node scripts/send-webmentions.mjs --remote --slug=${{ github.event.client_payload.postSlug }}
+        run: |
+          if [ -n "$ADMIN_POST_SLUG" ]; then
+            node scripts/send-webmentions.mjs --remote --slug="$ADMIN_POST_SLUG"
+          else
+            node scripts/send-webmentions.mjs --remote
+          fi
 
       - name: 输出跳过原因
         if: ${{ steps.cf_token.outputs.skip == 'true' }}

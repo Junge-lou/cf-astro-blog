@@ -1,32 +1,15 @@
-import { env } from "cloudflare:workers";
 import type { APIRoute } from "astro";
-import { desc } from "drizzle-orm";
-import { blogPosts } from "@/db/schema";
-import { getDb } from "@/lib/db";
-import { getPublicPostVisibilityCondition } from "@/lib/public-content";
+import { BUILD_DATA } from "@/lib/build-data";
 import { encodeRouteParam } from "@/lib/security";
 import { siteConfig } from "@/lib/types";
 
-export const GET: APIRoute = async () => {
-	let posts: Array<{
-		slug: string;
-		updatedAt: string;
-	}> = [];
+// 站点地图是只读内容：构建期生成，随发布重建。
+export const prerender = true;
 
-	try {
-		const db = getDb(env.DB);
-
-		posts = await db
-			.select({
-				slug: blogPosts.slug,
-				updatedAt: blogPosts.updatedAt,
-			})
-			.from(blogPosts)
-			.where(getPublicPostVisibilityCondition())
-			.orderBy(desc(blogPosts.updatedAt));
-	} catch {
-		// D1 not bound
-	}
+export const GET: APIRoute = () => {
+	const posts = [...BUILD_DATA.posts].sort(
+		(a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+	);
 
 	const staticPages = [
 		{ url: "/", priority: "1.0" },
@@ -61,7 +44,6 @@ export const GET: APIRoute = async () => {
 	return new Response(sitemap.trim(), {
 		headers: {
 			"Content-Type": "application/xml; charset=utf-8",
-			"Cache-Control": "public, max-age=3600",
 		},
 	});
 };

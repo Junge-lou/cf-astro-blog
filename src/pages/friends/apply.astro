@@ -3,8 +3,10 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { siteAppearanceSettings } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
+import { loadSiteAppearance } from "@/lib/appearance-loader";
 import { getDb } from "@/lib/db";
 
+const siteAppearance = await loadSiteAppearance();
 const applyStatus = Astro.url.searchParams.get("apply") || "";
 const turnstileSiteKey = String(env.TURNSTILE_SITE_KEY || "").trim();
 const turnstileEnabled = turnstileSiteKey.length > 0;
@@ -55,7 +57,7 @@ function getApplyMessage(status: string) {
 const applyMessage = getApplyMessage(applyStatus);
 ---
 
-<Base title="友链申请" description="提交友链申请，审核通过后会展示在友链列表。">
+<Base title="友链申请" description="提交友链申请，审核通过后会展示在友链列表。" appearance={siteAppearance}>
 	<section class="friends-apply-hero glass-panel">
 		<span class="section-kicker">友情链接</span>
 		<h1 class="page-title">友链申请</h1>

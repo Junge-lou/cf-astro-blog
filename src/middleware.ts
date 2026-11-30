@@ -1,8 +1,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { runInBackground } from "@/lib/background";
-import { MOMO_COMMENT_API_URL, MOMO_COMMENT_CDN_HOSTS } from "@/lib/comment";
 import { getContentCacheVersion } from "@/lib/content-version";
-import { buildContentImgSrc } from "@/lib/csp";
+import { buildPublicContentSecurityPolicy } from "@/lib/csp-policy";
 // 缓存键归一化、TTL 决策等纯逻辑都在这里，便于单元测试与跨文件共用同一规则。
 // 注意：不要从 @/lib/security 引入任何东西——它顶层依赖 katex/marked/
 // sanitize-html，会把整个 Markdown 渲染栈拖进中间件的模块图。
@@ -75,61 +74,64 @@ function applySecurityHeaders(pathname: string, response: Response, isAdminPrevi
 	// 媒体资源只写入边缘缓存，不改写 Cache-Control：
 	// 媒体路由已设置了准确的 `immutable` 语义，此处覆盖会把它冲掉。
 	if (!isMediaPath(normalizedPath) && !normalizedPath.startsWith("/api/")) {
-		const frameAncestors = isAdminPreview ? "'self'" : "'none'";
-		// Astro ClientRouter (View Transitions) 客户端导航时不会刷新文档级 CSP，
-		// 且在页面切换时会执行内联脚本片段，未放行时会在控制台持续报错。
-		const scriptSources = [
-			"'self'",
-			"'unsafe-inline'",
-			// 评论区的无感验证会在**浏览器里**用 `new WebAssembly.Module()` 编译内联
-			// WASM（HashWX 工作量证明）。Chrome 97+ / Firefox 103+ 要求 script-src
-			// 明确列出 `'wasm-unsafe-eval'`，它只开放 WebAssembly 编译、不等于
-			// `'unsafe-eval'`。缺了它的表现极具欺骗性：页面、列表、表单全部正常，
-			// 只有点「发送」时评论发不出去，控制台是一行 WASM 编译被拒的 CSP 报错。
-			"'wasm-unsafe-eval'",
-			"https://challenges.cloudflare.com",
-			"https://static.cloudflareinsights.com",
-			// 评论组件已自托管在 /vendor/momo-comment/（同源），因此这里不再需要
-			// jsDelivr —— 少一个能被前置的外域脚本源，也少一次跨域 TLS 握手。
-		];
+		const frameAncestors: "'self'" | "'none'" = isAdminPreview ? "'self'" : "'none'";
 		response.headers.set(
 			"Content-Security-Policy",
-			[
-				"default-src 'self'",
-				"base-uri 'self'",
-				`frame-ancestors ${frameAncestors}`,
-				"object-src 'none'",
-				// `form-action` 限制的是**表单提交的目标**。Webmention 面板的「发送」
-				// 表单直接 POST 到 webmention.io（无 JS 时的兜底路径）；只写 'self'
-				// 会让它被静默拦掉，控制台报
-				// "Refused to send form data ... form-action 'self'"。
-				"form-action 'self' https://webmention.io",
-				// 视频与音频统一由 media-src 管辖（CSP 里**没有** video-src 这个指令，
-				// 写上去浏览器会丢弃整条并在控制台报 "Unrecognized directive"，
-				// 结果 <video> 反而回落到 default-src 'self'，外链视频全被拦住）。
-				"media-src 'self' https: data:",
-				`script-src ${scriptSources.join(" ")}`,
-				"style-src 'self' 'unsafe-inline'",
-				`img-src ${buildContentImgSrc({ allowAnyHttps: true })}`,
-				"font-src 'self' data: https:",
-				// 评论组件：接口在独立部署的 Momo-Backend；表情 owo.json 与头像是
-				// 访客浏览器直接拉取的第三方域名（默认 open.motues.top）。
-				`connect-src ${[
-					"'self'",
-					"https://challenges.cloudflare.com",
-					"https://static.cloudflareinsights.com",
-					"https://cloudflareinsights.com",
-					"https://webmention.io",
-					MOMO_COMMENT_API_URL,
-					...MOMO_COMMENT_CDN_HOSTS,
-				].join(" ")}`,
-				// 评论组件的 PoW 求解 Worker 由 Vite 内联成 Blob 构建（`?worker&inline`）。
-				// 只放 blob:，不放行任何外部脚本源；未放行时组件会退回主线程串行求解，
-				// 功能仍可用但解题明显变慢（表现是「验证成功」要等到 1–2 秒）。
-				"worker-src 'self' blob:",
-				"frame-src 'self' https://challenges.cloudflare.com https://www.youtube.com https://player.bilibili.com https://webmention.io",
-			].join("; "),
+			buildPublicContentSecurityPolicy({ frameAncestors }),
 		);
+	}
+}
+
+const GONE_PAGE_HTML =
+	'<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>410 文章已删除</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#666;background:#f6f6f6"><div style="text-align:center"><h1 style="font-size:3rem;margin:0;color:#444">410</h1><p>这篇文章已被作者删除。</p><p><a href="/blog" style="color:#555">返回文章列表</a></p></div></body></html>';
+
+function decodeSlugFromPath(pathname: string): string | null {
+	if (!/^\/blog\/[^/]+$/u.test(pathname)) {
+		return null;
+	}
+
+	try {
+		return decodeURIComponent(pathname.slice("/blog/".length));
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * 文章页预渲染后，Astro 不再为"未知 slug"提供 SSR 路由，它只会落到 404。
+ * 但 W3C Webmention 3.1.5 要求已删除的 source 返回 410，因此这里对 404 成本兜底：
+ * 只有 404 才动态加载 drizzle 与 schema，正常请求不承担这部分模块开销。
+ */
+async function buildGoneResponse(pathname: string): Promise<Response | null> {
+	const slug = decodeSlugFromPath(pathname);
+	if (!slug) {
+		return null;
+	}
+
+	try {
+		const [{ env }, { getDb }, { blogPosts }, { eq }] = await Promise.all([
+			import("cloudflare:workers"),
+			import("@/lib/db"),
+			import("@/db/schema"),
+			import("drizzle-orm"),
+		]);
+		const db = getDb(env.DB);
+		const [row] = await db
+			.select({ deletedAt: blogPosts.deletedAt })
+			.from(blogPosts)
+			.where(eq(blogPosts.slug, slug))
+			.limit(1);
+
+		if (!row?.deletedAt) {
+			return null;
+		}
+
+		return new Response(GONE_PAGE_HTML, {
+			status: 410,
+			headers: { "content-type": "text/html; charset=utf-8" },
+		});
+	} catch {
+		return null;
 	}
 }
 
@@ -170,6 +172,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 	const response = await next();
 	applySecurityHeaders(pathname, response, isAdminPreview);
+
+	if (response.status === 404) {
+		const gone = await buildGoneResponse(pathname);
+		if (gone) {
+			applySecurityHeaders(pathname, gone, isAdminPreview);
+			return gone;
+		}
+	}
 
 	if (
 		shouldUseEdgeCache &&

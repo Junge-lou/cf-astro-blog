@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
+import { buildPublicContentSecurityPolicy } from "../../src/lib/csp-policy";
 
 /**
  * `public/_headers` 的一致性保护。
@@ -51,9 +52,15 @@ describe("public/_headers 与静态资源保持一致", () => {
 
 		// 构建期生成的产物目录不在 public/ 中，单独放行
 		const buildOutputPrefixes = ["/_astro/"];
+		// 预渲染产物也不在 public/ 中（由 astro build 写进 dist/client）
+		const prerenderedPaths = new Set(["/*", "/rss.xml", "/sitemap.xml", "/robots.txt"]);
 
 		const dangling = declared.filter((path) => {
 			if (buildOutputPrefixes.some((prefix) => path.startsWith(prefix))) {
+				return false;
+			}
+
+			if (prerenderedPaths.has(path)) {
 				return false;
 			}
 
@@ -82,6 +89,18 @@ describe("public/_headers 与静态资源保持一致", () => {
 			source,
 			/\/_astro\/\*[\s\S]*?Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/u,
 			"/_astro/* 必须声明 immutable；否则适配器会自行注入，两处容易产生分歧",
+		);
+	});
+
+	test("预渲染 HTML 的 CSP 与 csp-policy 保持一致", async () => {
+		// 预渲染页面由 assets 层直出，不经过 middleware，只能在 _headers 里重复声明 CSP。
+		// 这条断言保证两份声明不会漂移：改 csp-policy.ts 就必须同步 public/_headers。
+		const source = await readFile(HEADERS_PATH, "utf8");
+		const expected = buildPublicContentSecurityPolicy({ frameAncestors: "'none'" });
+
+		assert.ok(
+			source.includes(`Content-Security-Policy: ${expected}`),
+			"public/_headers 的 CSP 与 buildPublicContentSecurityPolicy() 不一致；请用同一函数重新生成",
 		);
 	});
 

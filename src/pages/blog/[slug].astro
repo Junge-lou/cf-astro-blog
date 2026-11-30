@@ -1,188 +1,26 @@
 ---
-import { env } from "cloudflare:workers";
-import { eq, sql } from "drizzle-orm";
-import { blogCategories, blogPosts } from "@/db/schema";
 import Post from "@/layouts/Post.astro";
-import { getDb } from "@/lib/db";
+import { BUILD_DATA, type BuildPost } from "@/lib/build-data";
 import { estimateArticleReadStats } from "@/lib/format";
-import { getPublicPostBySlugCondition } from "@/lib/public-content";
-import {
-	decodeRouteParam,
-	renderSafeMarkdownWithToc,
-	sanitizePlainText,
-	sanitizeSlug,
-} from "@/lib/security";
+import { renderSafeMarkdownWithToc } from "@/lib/security";
 
-const VIEW_COUNT_DEDUP_TTL_SECONDS = 60 * 60;
+// 文章页是收益最大的静态化目标：构建期渲染，运行时不再查 D1、不再跑 Markdown。
+export const prerender = true;
 
-function getClientIpFromRequest(request: Request): string | null {
-	const directIp = sanitizePlainText(request.headers.get("cf-connecting-ip"), 64);
-	if (directIp) {
-		return directIp;
-	}
-
-	const forwarded = sanitizePlainText(request.headers.get("x-forwarded-for"), 255);
-	if (!forwarded) {
-		return null;
-	}
-
-	const first = forwarded
-		.split(",")
-		.map((item) => item.trim())
-		.filter(Boolean)[0];
-	return sanitizePlainText(first, 64) || null;
+export function getStaticPaths() {
+	return BUILD_DATA.posts.map((post) => ({
+		params: { slug: post.slug },
+		props: { post },
+	}));
 }
 
-function buildPostViewDedupKey(slug: string, clientIp: string): string {
-	const safeSlug = sanitizePlainText(slug.toLowerCase(), 120)
-		.replaceAll(/[^a-z0-9-]/gu, "-")
-		.replaceAll(/-+/g, "-")
-		.replaceAll(/^-|-$/g, "");
-	const safeIp = sanitizePlainText(clientIp.toLowerCase(), 64).replaceAll(/[^a-z0-9:._-]/gu, "_");
-	return `post:view:dedup:${safeSlug || "post"}:${safeIp || "unknown"}`;
+interface Props {
+	post: BuildPost;
 }
 
-async function shouldCountPostViewOnce(options: {
-	env: Env;
-	slug: string;
-	request: Request;
-}): Promise<boolean> {
-	const clientIp = getClientIpFromRequest(options.request);
-	if (!clientIp) {
-		return true;
-	}
-
-	const dedupKey = buildPostViewDedupKey(options.slug, clientIp);
-	const existing = await options.env.SESSION.get(dedupKey);
-	if (existing) {
-		return false;
-	}
-
-	await options.env.SESSION.put(dedupKey, "1", {
-		expirationTtl: VIEW_COUNT_DEDUP_TTL_SECONDS,
-	});
-	return true;
-}
-
-const rawSlug = Astro.params.slug ?? "";
-const slug = sanitizeSlug(decodeRouteParam(rawSlug));
-
-if (!slug) {
-	return Astro.redirect("/blog");
-}
-
-let post: {
-	title: string;
-	content: string;
-	excerpt: string | null;
-	publishedAt: string | null;
-	authorName: string | null;
-	metaTitle: string | null;
-	metaDescription: string | null;
-	canonicalUrl: string | null;
-	featuredImageKey: string | null;
-	featuredImageAlt: string | null;
-	backgroundMode: string | null;
-	backgroundImageKey: string | null;
-	backgroundOpacity: number;
-	backgroundBlur: number;
-	backgroundScale: number;
-	backgroundPositionX: number;
-	backgroundPositionY: number;
-	categoryName: string | null;
-	interaction: string | null;
-	interactionTarget: string | null;
-	interactionRsvp: string | null;
-} | null = null;
-
-try {
-	const db = getDb(env.DB);
-
-	const postRows = await db
-		.select({
-			title: blogPosts.title,
-			content: blogPosts.content,
-			excerpt: blogPosts.excerpt,
-			publishedAt: blogPosts.publishedAt,
-			authorName: blogPosts.authorName,
-			metaTitle: blogPosts.metaTitle,
-			metaDescription: blogPosts.metaDescription,
-			canonicalUrl: blogPosts.canonicalUrl,
-			featuredImageKey: blogPosts.featuredImageKey,
-			featuredImageAlt: blogPosts.featuredImageAlt,
-			backgroundMode: blogPosts.backgroundMode,
-			backgroundImageKey: blogPosts.backgroundImageKey,
-			backgroundOpacity: blogPosts.backgroundOpacity,
-			backgroundBlur: blogPosts.backgroundBlur,
-			backgroundScale: blogPosts.backgroundScale,
-			backgroundPositionX: blogPosts.backgroundPositionX,
-			backgroundPositionY: blogPosts.backgroundPositionY,
-			categoryName: blogCategories.name,
-			interaction: blogPosts.interaction,
-			interactionTarget: blogPosts.interactionTarget,
-			interactionRsvp: blogPosts.interactionRsvp,
-		})
-		.from(blogPosts)
-		.leftJoin(blogCategories, eq(blogPosts.categoryId, blogCategories.id))
-		.where(getPublicPostBySlugCondition(slug))
-		.limit(1);
-
-	const [row] = postRows;
-
-	if (row) {
-		post = row;
-
-		// 浏览计数失败时不影响正文渲染
-		void (async () => {
-			try {
-				const shouldCount = await shouldCountPostViewOnce({
-					env,
-					slug,
-					request: Astro.request,
-				});
-				if (!shouldCount) {
-					return;
-				}
-
-				await db
-					.update(blogPosts)
-					.set({ viewCount: sql`${blogPosts.viewCount} + 1` })
-					.where(eq(blogPosts.slug, slug))
-					.run();
-			} catch {
-				// 忽略计数异常，避免影响正文渲染
-			}
-		})();
-	}
-} catch {
-	// D1 未绑定时回退到重定向
-}
-
-if (!post) {
-	// W3C Webmention 3.1.5：已删除的 source 应返回 410 Gone，
-	// 让接收方重新验证时据此移除该文章的 mention 展示；
-	// 从未存在过的 slug 仍保持跳转到 /blog
-	try {
-		const tombstoneDb = getDb(env.DB);
-		const [tombstoneRow] = await tombstoneDb
-			.select({ deletedAt: blogPosts.deletedAt })
-			.from(blogPosts)
-			.where(eq(blogPosts.slug, slug))
-			.limit(1);
-		if (tombstoneRow?.deletedAt) {
-			return new Response(
-				'<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>410 文章已删除</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#666;background:#f6f6f6"><div style="text-align:center"><h1 style="font-size:3rem;margin:0;color:#444">410</h1><p>这篇文章已被作者删除。</p><p><a href="/blog" style="color:#555">返回文章列表</a></p></div></body></html>',
-				{
-					status: 410,
-					headers: { "content-type": "text/html; charset=utf-8" },
-				},
-			);
-		}
-	} catch {
-		// D1 不可用时按"不存在"处理，走原有跳转
-	}
-	return Astro.redirect("/blog");
-}
+const { post } = Astro.props;
+const slug = post.slug;
+const siteAppearance = BUILD_DATA.appearance;
 
 const { html: htmlContent, toc } = await renderSafeMarkdownWithToc(post.content);
 const readingStats = estimateArticleReadStats(post.content);
@@ -204,9 +42,9 @@ const postBackgroundOverride = postBackgroundImageKey
 		}
 	: undefined;
 ---
-
 <Post
 	slug={slug}
+	appearance={siteAppearance}
 	title={post.metaTitle || post.title}
 	description={post.metaDescription || post.excerpt || undefined}
 	image={featuredImageUrl}
@@ -225,3 +63,21 @@ const postBackgroundOverride = postBackgroundImageKey
 >
 	<Fragment set:html={htmlContent} />
 </Post>
+
+{/*
+	浏览量上报：静态页没有服务端渲染机会，改由客户端发一次 POST。
+	`is:inline` 让 Slug 直接内联进 HTML；ClientRouter 导航后 Astro 会重新执行
+	内联脚本，因此用 window 上的标记避免同一次浏览重复计数。
+*/}
+<script is:inline define:vars={{ viewSlug: slug }}>
+	(() => {
+		if (window.__postViewSent === viewSlug) {
+			return;
+		}
+		window.__postViewSent = viewSlug;
+		fetch(`/api/posts/${encodeURIComponent(viewSlug)}/view`, {
+			method: "POST",
+			keepalive: true,
+		}).catch(() => {});
+	})();
+</script>
