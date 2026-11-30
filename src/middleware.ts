@@ -138,12 +138,14 @@ async function buildGoneResponse(pathname: string): Promise<Response | null> {
 export const onRequest = defineMiddleware(async (context, next) => {
 	const isAdminPreview = context.url.searchParams.get("adminPreview") === "1";
 	const pathname = normalizePathname(context.url.pathname);
-	const shouldUseEdgeCache = canUseEdgeCache({
-		method: context.request.method.toUpperCase(),
-		isAdminPreview,
-		pathname,
-		hasAuthorization: context.request.headers.has("authorization"),
-	});
+	const shouldUseEdgeCache =
+		!context.isPrerendered &&
+		canUseEdgeCache({
+			method: context.request.method.toUpperCase(),
+			isAdminPreview,
+			pathname,
+			hasAuthorization: context.request.headers.has("authorization"),
+		});
 	const edgeCache = getEdgeCache();
 	const edgeCacheTtl = resolveEdgeCacheTtl(pathname);
 	// 媒体资源不参与内容版本号，避免白白读取一次 KV

@@ -3,6 +3,7 @@ import CommentSection from "@/components/CommentSection.astro";
 import FabMenu from "@/components/FabMenu.astro";
 import WebmentionPanel from "@/components/WebmentionPanel.astro";
 import { formatDate } from "@/lib/format";
+import { normalizePageUrl } from "@/lib/page-url";
 import { buildInteractionMarkup, rsvpLabel } from "@/lib/post-interaction";
 import type { MarkdownTocItem } from "@/lib/security";
 import type { SiteAppearance } from "@/lib/site-appearance";
@@ -61,6 +62,9 @@ const {
 	interactionRsvp,
 } = Astro.props;
 
+// 预渲染页面在构建期的 Astro.url 是 `/blog/x.html`，规范 URL 必须去掉 .html
+const permalink = canonicalUrl || normalizePageUrl(Astro.url.href);
+
 const interactionMarkup = buildInteractionMarkup({
 	interaction,
 	interactionTarget,
@@ -112,7 +116,7 @@ const hasToc = tocEntries.length > 0;
 		class:list={["article-shell", "h-entry", { "article-shell-no-sidebar": !hasToc }]}
 		id="post-content"
 	>
-		<a class="u-url" href={canonicalUrl || Astro.url.href} hidden>permalink</a>
+		<a class="u-url" href={permalink} hidden>permalink</a>
 		{hasToc && (
 			<aside class="article-sidebar">
 				<nav class="article-toc glass-panel" aria-label="文章目录">
@@ -217,7 +221,7 @@ const hasToc = tocEntries.length > 0;
 				<CommentSection slug={slug} title={title} />
 			</div>
 			<section class="article-responses glass-panel" aria-label="Webmentions">
-				<WebmentionPanel targetUrl={canonicalUrl || Astro.url.href} compact />
+				<WebmentionPanel targetUrl={permalink} compact />
 			</section>
 		</div>
 	</article>

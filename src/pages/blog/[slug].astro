@@ -2,7 +2,8 @@
 import Post from "@/layouts/Post.astro";
 import { BUILD_DATA, type BuildPost } from "@/lib/build-data";
 import { estimateArticleReadStats } from "@/lib/format";
-import { renderSafeMarkdownWithToc } from "@/lib/security";
+import { encodeRouteParam, renderSafeMarkdownWithToc } from "@/lib/security";
+import { siteConfig } from "@/lib/types";
 
 // 文章页是收益最大的静态化目标：构建期渲染，运行时不再查 D1、不再跑 Markdown。
 export const prerender = true;
@@ -21,6 +22,10 @@ interface Props {
 const { post } = Astro.props;
 const slug = post.slug;
 const siteAppearance = BUILD_DATA.appearance;
+
+// 预渲染页面的 Astro.url 指向构建产物路径（`.html`），不能直接当作规范 URL。
+// 显式用站点根 + 编码后的 slug 生成，canonical / og:url / Webmention target 共用。
+const canonicalUrl = post.canonicalUrl || `${siteConfig.url}/blog/${encodeRouteParam(post.slug)}`;
 
 const { html: htmlContent, toc } = await renderSafeMarkdownWithToc(post.content);
 const readingStats = estimateArticleReadStats(post.content);
@@ -48,7 +53,7 @@ const postBackgroundOverride = postBackgroundImageKey
 	title={post.metaTitle || post.title}
 	description={post.metaDescription || post.excerpt || undefined}
 	image={featuredImageUrl}
-	canonicalUrl={post.canonicalUrl || undefined}
+	canonicalUrl={canonicalUrl}
 	publishedAt={post.publishedAt || undefined}
 	authorName={post.authorName || undefined}
 	categoryName={post.categoryName || undefined}

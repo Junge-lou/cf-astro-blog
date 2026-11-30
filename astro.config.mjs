@@ -31,6 +31,16 @@ export default defineConfig({
 				"@": "/src",
 			},
 		},
+		// 每次构建生成一个唯一标识，渲染进 <meta name="build-id">。
+		//
+		// 两个用途：
+		// 1. 预渲染 HTML 的内容因此每次部署都会变化。Cloudflare 静态资源上传按内容
+		//    哈希去重，若某次部署被取消，已上传但未进入任何版本清单的文件会在后续
+		//    部署里被误判为"已上传"而跳过，表现为线上 404（本次排查踩到过）。
+		// 2. 排查"线上到底是哪个版本"时可以直接看页面头。
+		define: {
+			__BUILD_ID__: JSON.stringify(new Date().toISOString()),
+		},
 		build: {
 			// 低于此大小的资源内联为 base64，减少额外 HTTP 请求
 			assetsInlineLimit: 4096,

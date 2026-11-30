@@ -495,3 +495,18 @@ curl.exe -sS -o NUL -D - https://ffaff.fun/blog/11月周记-其四 | Select-Stri
 - 本地 `npm run dev` / `npm run build` 会先跑 `data:export:local`；
   本地 D1 缺少迁移时会退化为空快照（先执行 `npm run db:migrate:local`）。
 - `/blog` 的分页与分类仍是 SSR，本次未改动。
+
+### 实施中踩到的两个坑（已修复，勿回退）
+
+1. **预渲染时不能走 middleware 的边缘缓存。**
+   Astro 预渲染会真正把页面请求跑一遍 Worker，middleware 里的 Cache API 会把响应写进
+   workerd 的本地缓存（`.wrangler/state/v3/cache`）。第二次构建时同一路径命中旧缓存，
+   **旧 HTML 会被原样写进 `dist`**，表现为"改了模板但产物不变"。
+   现在 middleware 用 `context.isPrerendered` 跳过缓存读写；若本地仍见产物不更新，
+   先删 `.wrangler/state/v3/cache` 再构建。
+
+2. **预渲染产物必须每次构建都不同。**
+   Cloudflare 静态资源按内容哈希去重。若某次部署被取消，已上传但未进入任何版本清单的
+   文件会在后续部署里被误判为"已上传"而跳过，线上表现为 404。
+   现在 `astro.config.mjs` 通过 `vite.define` 注入 `__BUILD_ID__`，Base 布局把它写成
+   `<meta name="build-id">`，保证每次部署的 HTML 内容都变化、都会重新上传。

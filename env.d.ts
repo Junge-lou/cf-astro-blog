@@ -1,5 +1,8 @@
 /// <reference types="astro/client" />
 
+/** 构建时注入的唯一标识（见 astro.config.mjs 的 vite.define） */
+declare const __BUILD_ID__: string;
+
 interface Env {
 	DB: D1Database;
 	MEDIA_BUCKET: R2Bucket;

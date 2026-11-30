@@ -1,5 +1,6 @@
 ---
 import { ClientRouter } from "astro:transitions";
+import { normalizePageUrl } from "@/lib/page-url";
 import { siteConfig } from "@/lib/types";
 import { WEBMENTION_ENDPOINT, WEBMENTION_PINGBACK } from "@/lib/webmention";
 
@@ -13,7 +14,7 @@ interface Props {
 const { title, description = siteConfig.description, image, canonicalUrl } = Astro.props;
 
 const fullTitle = title === siteConfig.name ? title : `${title} · ${siteConfig.name}`;
-const resolvedUrl = canonicalUrl || Astro.url.href;
+const resolvedUrl = canonicalUrl || normalizePageUrl(Astro.url.href);
 ---
 
 <meta charset="utf-8" />

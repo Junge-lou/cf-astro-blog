@@ -1,4 +1,5 @@
 ---
+import { normalizePagePath } from "@/lib/page-url";
 import { buildSiteNavLinks, type SiteAppearance } from "@/lib/site-appearance";
 import { siteConfig } from "@/lib/types";
 import ThemeToggle from "./ThemeToggle.astro";
@@ -7,7 +8,7 @@ interface Props {
 	siteAppearance: SiteAppearance;
 }
 
-const currentPath = Astro.url.pathname;
+const currentPath = normalizePagePath(Astro.url.pathname);
 const { siteAppearance }: Props = Astro.props;
 const navLinks = buildSiteNavLinks(siteAppearance);
 
