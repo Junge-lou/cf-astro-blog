@@ -469,7 +469,7 @@ curl.exe -sS -o NUL -D - https://ffaff.fun/blog/11月周记-其四 | Select-Stri
 | 1 | 新增 `scripts/export-build-data.ts`、`src/lib/build-data.ts`；快照写入 `src/generated/build-data.json`（已 gitignore） |
 | 2 | `Base.astro` / `Post.astro` 改为接收 `appearance`；新增 `src/lib/appearance-loader.ts` 供 SSR 页面使用 |
 | 3 | `/`、`/friends`、`/shuoshuo`、`/rss.xml`、`/sitemap.xml`、`/robots.txt` 已预渲染；`/blog/[slug]` 暂时保留 SSR（原因见下） |
-| 4 | 新增 `POST /api/posts/:slug/view`（`src/admin/routes/public-posts.ts`）+ 文章页客户端上报 |
+| 4 | 曾新增浏览量上报接口，随文章页回退为 SSR 一并移除（SSR 保留服务端计数） |
 | 5 | 后台 dispatch 改为完整构建部署；Webmention 传入具体 slug |
 | 6 | CSP 抽到 `src/lib/csp-policy.ts`；`public/_headers` 用 `/*` 声明预渲染页面的安全头，并加单测防漂移 |
 | 7 | 410 兜底进 middleware；`npm run check` / `npm test` / `npm run build` 通过 |
@@ -495,6 +495,10 @@ curl.exe -sS -o NUL -D - https://ffaff.fun/blog/11月周记-其四 | Select-Stri
 - 本地 `npm run dev` / `npm run build` 会先跑 `data:export:local`；
   本地 D1 缺少迁移时会退化为空快照（先执行 `npm run db:migrate:local`）。
 - `/blog` 的分页与分类仍是 SSR，本次未改动。
+- 预渲染之后，**任何改变公开内容的后台写操作都必须触发重建**。已统一到
+  `src/admin/lib/public-refresh.ts` 的 `refreshPublicContent()`（递增 KV 内容版本号 +
+  触发 GitHub Actions），覆盖文章、说说、友链、外观、票面五类写操作；
+  `tests/unit/public-refresh.test.ts` 会在新增写操作却漏掉刷新时失败。
 
 ### 实施中踩到的两个坑（已修复，勿回退）
 

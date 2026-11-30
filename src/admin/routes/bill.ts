@@ -7,6 +7,7 @@ import {
 	saveBillSettings,
 } from "@/lib/bill-settings";
 import { getDb } from "@/lib/db";
+import { refreshPublicContent } from "../lib/public-refresh";
 import {
 	type AdminAppEnv,
 	assertCsrfToken,
@@ -135,6 +136,7 @@ bill.post("/", async (c) => {
 		!Number.isFinite(next.config.paperGrain);
 
 	await saveBillSettings(getDb(c.env.DB), next);
+	await refreshPublicContent(c.env, { event: "bill-saved" });
 
 	return c.redirect(`/api/admin/bill?status=${hasInvalidNumber ? "invalid" : "saved"}`);
 });

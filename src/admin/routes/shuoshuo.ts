@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { shuoshuoPosts } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { sanitizePlainText } from "@/lib/security";
+import { refreshPublicContent } from "../lib/public-refresh";
 import {
 	type AdminAppEnv,
 	assertCsrfToken,
@@ -84,6 +85,7 @@ shuoshuo.post("/", async (c) => {
 		content: parsed.content,
 		status: parsed.status,
 	});
+	await refreshPublicContent(c.env, { event: "shuoshuo-created" });
 
 	return c.redirect("/api/admin/shuoshuo");
 });
@@ -149,6 +151,7 @@ shuoshuo.post("/:id/update", async (c) => {
 			updatedAt: sql`(datetime('now'))`,
 		})
 		.where(eq(shuoshuoPosts.id, id));
+	await refreshPublicContent(c.env, { event: "shuoshuo-updated" });
 
 	return c.redirect("/api/admin/shuoshuo");
 });
@@ -166,6 +169,7 @@ shuoshuo.post("/:id/delete", async (c) => {
 
 	const db = getDb(c.env.DB);
 	await db.delete(shuoshuoPosts).where(eq(shuoshuoPosts.id, id));
+	await refreshPublicContent(c.env, { event: "shuoshuo-deleted" });
 
 	return c.redirect("/api/admin/shuoshuo");
 });

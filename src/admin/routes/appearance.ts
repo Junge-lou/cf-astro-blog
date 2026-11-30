@@ -20,6 +20,7 @@ import {
 	saveAiSettings,
 	saveSiteAppearance,
 } from "@/lib/site-appearance";
+import { refreshPublicContent } from "../lib/public-refresh";
 import {
 	type AdminAppEnv,
 	assertCsrfToken,
@@ -991,6 +992,8 @@ appearance.post("/", async (c) => {
 	});
 	// 外观更新后立即失效进程内缓存，使下一次请求读取最新配置
 	invalidateSiteAppearanceCache();
+	// 首页/票面是预渲染产物：外观改动需要一次重建才能反映到线上
+	await refreshPublicContent(c.env, { event: "appearance-saved" });
 
 	return c.redirect("/api/admin/appearance?status=saved");
 });
@@ -1039,6 +1042,7 @@ appearance.post("/background/upload", async (c) => {
 		backgroundImageKey: uploaded.key,
 	});
 	invalidateSiteAppearanceCache();
+	await refreshPublicContent(c.env, { event: "appearance-background-uploaded" });
 
 	return c.redirect("/api/admin/appearance?status=uploaded");
 });
@@ -1058,6 +1062,7 @@ appearance.post("/background/clear", async (c) => {
 		backgroundImageKey: null,
 	});
 	invalidateSiteAppearanceCache();
+	await refreshPublicContent(c.env, { event: "appearance-background-cleared" });
 
 	return c.redirect("/api/admin/appearance?status=cleared");
 });

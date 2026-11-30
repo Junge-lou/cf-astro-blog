@@ -9,6 +9,7 @@ import {
 	sanitizeCanonicalUrl,
 	sanitizePlainText,
 } from "@/lib/security";
+import { refreshPublicContent } from "../lib/public-refresh";
 import {
 	type AdminAppEnv,
 	assertCsrfToken,
@@ -532,6 +533,7 @@ friendsRoutes.post("/create", async (c) => {
 		createdAt: now,
 		updatedAt: now,
 	});
+	await refreshPublicContent(c.env, { event: "friend-created" });
 
 	return c.redirect("/api/admin/friends?status=created");
 });
@@ -584,6 +586,7 @@ friendsRoutes.post("/:id/review", async (c) => {
 			updatedAt: now,
 		})
 		.where(eq(friendLinks.id, id));
+	await refreshPublicContent(c.env, { event: "friend-reviewed", postStatus: nextStatus });
 
 	return c.redirect("/api/admin/friends?status=updated");
 });
@@ -602,6 +605,7 @@ friendsRoutes.post("/:id/delete", async (c) => {
 
 	const db = getDb(c.env.DB);
 	await db.delete(friendLinks).where(eq(friendLinks.id, id));
+	await refreshPublicContent(c.env, { event: "friend-deleted" });
 	return c.redirect("/api/admin/friends?status=deleted");
 });
 

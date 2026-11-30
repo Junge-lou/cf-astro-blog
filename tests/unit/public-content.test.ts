@@ -444,10 +444,9 @@ describe("源码回归保护", () => {
 			readFile("src/lib/edge-cache-key.ts", "utf8"),
 		]);
 
-		// 发文/改文/删文：递增缓存版本号即时生效；Webmention 走 Actions 轻量任务（不整站构建）
+		// 发文/改文/删文：递增缓存版本号即时生效 + 触发重建；两者统一封装在刷新助手里
 		assert.ok(postRouteSource.includes("handlePublicContentChange"));
-		assert.ok(postRouteSource.includes("bumpContentCacheVersion"));
-		assert.ok(postRouteSource.includes("triggerDeployHook"));
+		assert.ok(postRouteSource.includes("refreshPublicContent"));
 		assert.ok(!postRouteSource.includes("sendWebmentionsForPost"));
 		// 边缘缓存键携带内容版本号（键的构造在可单测的纯模块里）
 		assert.ok(contentVersionSource.includes("CONTENT_VERSION_KEY"));
