@@ -163,7 +163,7 @@ describe("CSP 评论区", () => {
 	});
 
 	test("评论后端地址固定、组件包自托管且版本写进文件名", async () => {
-		assert.equal(MOMO_COMMENT_API_URL, "https://comments.ffaff.fun");
+		assert.equal(MOMO_COMMENT_API_URL, "https://momo-backend-worker.kiwi-blog.workers.dev");
 		assert.match(
 			MOMO_COMMENT_SCRIPT_URL,
 			/^\/vendor\/momo-comment\/momo-comment\.\d+\.\d+\.\d+\.min\.js$/u,

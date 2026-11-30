@@ -12,7 +12,7 @@
  */
 
 /** Momo-Backend Worker 的对外地址（前端 `momo.init({ apiUrl })`）。 */
-export const MOMO_COMMENT_API_URL = "https://comments.ffaff.fun";
+export const MOMO_COMMENT_API_URL = "https://momo-backend-worker.kiwi-blog.workers.dev";
 
 /**
  * 官方前端组件，**自托管**在 `public/vendor/momo-comment/` 下，版本写进文件名。

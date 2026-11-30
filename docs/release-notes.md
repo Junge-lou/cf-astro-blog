@@ -200,7 +200,7 @@ pnpm build                       # → dist/momo-comment.min.js（229.21 kB / gz
 ## 这次接的不是自建方案
 
 `blog_comments` 那套自建评论区已在迁移 `0032` 里整体删除，本站仍**不新增任何评论表**。
-本次挂载的是独立部署的 **Momo-Backend Worker**（Hono + D1 + KV，地址 `comments.ffaff.fun`），
+本次挂载的是独立部署的 **Momo-Backend Worker**（Hono + D1 + KV，地址 `momo-backend-worker.kiwi-blog.workers.dev`），
 前台用官方组件 `momo-comment.min.js`：列表、提交、无感验证、审核通知全部在后端那侧完成，
 本站只负责挂载与配色。
 
@@ -242,11 +242,11 @@ pnpm build                       # → dist/momo-comment.min.js（229.21 kB / gz
 - `script-src` 增加 `https://cdn.jsdelivr.net`：组件脚本来源
 - 新增 `worker-src 'self' blob:`：PoW 并行求解的 Worker 由 Vite 内联为 Blob；不放行时组件会
   退回主线程串行求解，功能可用但明显变慢
-- `connect-src` 增加 `comments.ffaff.fun` 与 `open.motues.top`（默认表情 `owo.json` 与头像）
+- `connect-src` 增加 `momo-backend-worker.kiwi-blog.workers.dev` 与 `open.motues.top`（默认表情 `owo.json` 与头像）
 
 ## 部署后必须完成的两件事
 
-1. `comments.ffaff.fun` 后台「系统设置」里把 `allow_origin` 设为 `https://ffaff.fun`
+1. `momo-backend-worker.kiwi-blog.workers.dev` 后台「系统设置」里把 `allow_origin` 设为 `https://ffaff.fun`
    （本地调试再加 `http://localhost:4321`）。Momo-Backend 的 CORS **默认拒绝所有跨域请求**，
    不配的话评论区能显示、但一条也发不出去。
 2. 后端默认管理员账号密码是 `momo` / `momo`，登录后立即修改。
