@@ -19,6 +19,7 @@ import {
 	normalizeSiteAppearanceInput,
 	type SiteAppearance,
 } from "../src/lib/site-appearance";
+import { evaluateSnapshotGate } from "./lib/build-data-guard";
 
 const OUTPUT_PATH = join(process.cwd(), "src", "generated", "build-data.json");
 const EMPTY_SNAPSHOT = {
@@ -38,7 +39,20 @@ function writeSnapshot(value: unknown): void {
 
 const args = new Set(process.argv.slice(2));
 const ensureOnly = args.has("--ensure");
-const mode = args.has("--local") ? "--local" : "--remote";
+const mode: "--local" | "--remote" = args.has("--local") ? "--local" : "--remote";
+const isCi = process.env.CI === "true" || process.env.CI === "1";
+const allowEmpty = process.env.ALLOW_EMPTY_BUILD_DATA === "1";
+
+/** 空快照会让预渲染页面整站变空，因此按环境决定是「允许」还是「让构建失败」。 */
+function enforceSnapshotGate(postCount: number): void {
+	const gate = evaluateSnapshotGate({ mode, postCount, ci: isCi, allowEmpty });
+	if (!gate.reject) {
+		return;
+	}
+
+	console.error(gate.reason);
+	process.exit(1);
+}
 
 if (ensureOnly) {
 	if (!existsSync(OUTPUT_PATH)) {
@@ -135,7 +149,8 @@ try {
 	postRows = query(POSTS_SQL);
 } catch (error) {
 	if (mode === "--local") {
-		console.warn("[build-data] 本地 D1 读取失败，写入空快照：", (error as Error).message);
+		console.warn("[build-data] 本地 D1 读取失败，快照将为空：", (error as Error).message);
+		enforceSnapshotGate(0);
 		writeSnapshot(EMPTY_SNAPSHOT);
 		process.exit(0);
 	}
@@ -190,10 +205,7 @@ const posts = postRows.map((row) => ({
 	interactionRsvp: toNullableString(row.interactionRsvp),
 }));
 
-if (posts.length === 0 && mode === "--remote") {
-	console.error("[build-data] 远程导出为 0 篇文章，拒绝写入（避免发布空站）");
-	process.exit(1);
-}
+enforceSnapshotGate(posts.length);
 
 writeSnapshot({
 	generatedAt: new Date().toISOString(),

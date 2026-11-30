@@ -515,26 +515,36 @@ curl.exe -sS -o NUL -D - https://ffaff.fun/blog/11月周记-其四 | Select-Stri
    现在 `astro.config.mjs` 通过 `vite.define` 注入 `__BUILD_ID__`，Base 布局把它写成
    `<meta name="build-id">`，保证每次部署的 HTML 内容都变化、都会重新上传。
 
-### 尚未解决：`/blog/*.html` 在线上 404
+### 结论修正：`/blog/*.html` 404 与「首页没文章」是同一个根因
 
-本地 `wrangler dev` 与本地构建都正常（`/blog/<slug>` 200、canonical 正确），但线上
-`https://ffaff.fun/blog/webmention.html`、`/blog/webmention` 一律 404，而同一批部署里的
-`/friends`、`/shuoshuo`、`/blog/<slug>.txt` 都能正常由 assets 层返回。
+之前的判断（Cloudflare 侧路由/资产清单问题）**是错的**。2026-12-01 复查线上时发现
+更严重的现象：首页 0 篇文章、`/rss.xml` 0 个 `<item>`、`/sitemap.xml` 只有 4 条，
+而 SSR 的 `/blog` 正常列出 32 篇。
 
-已排除：预渲染产物存在且有 build-id、部署日志显示 36 个 `/blog/*.html` 全部上传成功、
-`_headers` 规则解析正常。怀疑是 Cloudflare 侧的路由/资产清单问题（例如 zone 上遗留的
-`/blog/*` Workers Route，或资产清单对子目录 HTML 的处理），需要 dashboard/API 权限确认。
+**根因：存在第二条部署链路。** 仓库同时连着 Cloudflare Workers Builds（Dashboard 的
+Git 集成），它在每次 push 后会用 `npm run build` 独立构建并部署，而那个环境里：
 
-为避免线上回归，`/blog/[slug]` 已恢复为 SSR：保留原有的 D1 查询、410 与浏览量计数逻辑，
-只额外传入 `appearance`。其余静态化（首页/友链/说说/订阅文件）保持不变。
+- 没有远程 D1 凭证 → `prebuild` 的 `data:export:local` 读不到本地 D1；
+- 脚本当时"读不到就写空快照" → 用**空快照**构建，首页/RSS/sitemap/友链/说说全空；
+- 它的部署**晚于** GitHub Actions（这次是 23:52:43 覆盖 23:47:16），于是线上是空的。
 
-复现步骤：
+同一机制也解释了当初的 404：文章页还在预渲染时，空快照意味着 `getStaticPaths` 返回 0 篇，
+那一版部署里根本不存在 `/blog/*.html`，而 `/friends` 等静态页仍在——与观察完全一致。
+
+**已加的防线**：`scripts/lib/build-data-guard.ts` + `tests/unit/build-data-guard.test.ts`。
+CI 环境下本地导出得到空快照时**直接让构建失败**（只有显式声明
+`ALLOW_EMPTY_BUILD_DATA=1` 的冒烟构建放行，CI 工作流已声明），这样第二条链路即使还在，
+也只会构建失败、不会再把空站推上线。
+
+**仍需手动完成**：Cloudflare Dashboard → Workers & Pages → `astro-blog` → Settings →
+Build（Workers Builds / Git 集成）**断开**。它和 `auto-deploy-from-admin.yml` 是重复的
+部署者，且永远拿不到 D1 数据。断开后文章页预渲染可以再评估恢复。
+
+自查命令（判断线上是否是"空快照构建"）：
 
 ```bash
-curl -I https://ffaff.fun/blog/webmention            # 404
-curl -I https://ffaff.fun/blog/webmention.html       # 404
-curl -I https://ffaff.fun/friends                    # 200（同一批部署）
+curl -s https://ffaff.fun/ | grep -c 'href="/blog/'      # 0 = 空快照构建
+curl -s https://ffaff.fun/blog | grep -c 'href="/blog/'  # SSR，正常应有值
+curl -s https://ffaff.fun/sitemap.xml | grep -c '<loc>'  # 4 = 空快照，正常为 4+N
 ```
 
-下一步建议：在 Cloudflare Dashboard → 该 Worker 的 **Triggers/Routes** 与
-**Static Assets** 面板确认是否存在 `/blog/*` 路由；若有，删除后重新部署即可恢复文章页静态化。

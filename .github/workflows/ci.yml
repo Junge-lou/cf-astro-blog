@@ -34,4 +34,9 @@ jobs:
         run: npm test
 
       - name: Build
+        # 质量门禁只做冒烟构建、不部署：CI runner 里没有本地 D1，
+        # 允许快照为空，否则脚本会按「防止部署空站」的规则拒绝构建。
+        # 真正的部署走 auto-deploy-from-admin.yml 的 `npm run deploy`（远程导出）。
+        env:
+          ALLOW_EMPTY_BUILD_DATA: "1"
         run: npm run build
