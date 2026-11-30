@@ -437,7 +437,15 @@
  * 确保 PostCard 的半透明背景不被更低特异性的 glass-panel 规则重置。
  */
 .post-card.glass-panel {
-	background: rgba(var(--card-surface-rgb), calc(var(--post-card-opacity, 14) / 100));
+	/*
+	 * max() 里的 --surface-floor-alpha 默认 0（老站点完全不变），
+	 * 只在纯透明模式下抬到 0.12：卡片标题/摘要没有文字光晕可依赖，
+	 * 不铺这层地板就会直接压在背景图上。
+	 */
+	background: rgba(
+		var(--card-surface-rgb),
+		max(calc(var(--post-card-opacity, 14) / 100), var(--surface-floor-alpha, 0))
+	);
 }
 
 /*

@@ -104,11 +104,18 @@
 	 * 后果是外观设置里的「透明度」滑块在 0–83% 这段行程里**完全空转**：
 	 * 默认 opacity 14 已经落在下限里，拖到 100% 算出来的值一模一样。
 	 *
-	 * 现在改由变量控制，并在 html[data-surface="clear"]（纯透明模式）下放开到 0，
-	 * 可读性交给文字光晕承担。默认值保持原样，老站点的观感不变。
+	 * 现在改由变量控制，并在 html[data-surface="clear"]（纯透明模式）下压到一条
+	 * 「读纸地板」0.12，而不是归零——可读性不能只靠文字光晕。默认值保持原样，
+	 * 老站点的观感不变。
 	 */
 	--surface-min-alpha: 0.45;
 	--surface-tint-min-alpha: 0.14;
+	/*
+	 * 卡片专用地板：.post-card 的填充是 opacity/100（默认 0.14），和
+	 * .glass-panel::after 那套 0.45 下限彼此独立，所以单开一条默认 0 的地板，
+	 * 只在纯透明模式下抬高（见 html[data-surface="clear"]）。
+	 */
+	--surface-floor-alpha: 0;
 	/*
 	 * 文字光晕颜色（纯透明模式下给正文一圈底色雾）。
 	 * 直接写各主题下 --color-bg 的字面量，而不是 color-mix(var(--color-bg))：
@@ -863,22 +870,41 @@ html[data-theme-switching]:not([data-nav-condensed]) .site-nav::before {
 /*
  * 纯透明模式（html[data-surface="clear"]）
  * ─────────────────────────────────────
- * 底色 alpha 的下限放开到 0：面板可以真的完全透明。可读性改由两件东西承担：
- * 1. 文字自带一圈「环境色雾」（text-shadow，颜色取页面底色 → 深浅主题都自然，
- *    且它环绕不覆盖，几乎不增加不透明感，却能把局部对比度拉回可读区间）；
- * 2. 面板自身的 1px 内描边 + 投影，替代填充来定义「面板存在」。
+ * 底色 alpha 不再归零，而是压到 0.12 的「读纸地板」：
+ * - 归零时正文的每个像素都直接压在背景图上，图片最暗/最亮处对比度会掉到 3:1 以下，
+ *   移动端还会连同 backdrop-filter 一起消失（≤720px 关模糊），是最差的组合；
+ * - 0.12 约等于一层 12% 的纸色，肉眼几乎看不出膜的厚度，却能把正文托住。
+ * 染色仍然归零，所以「面板存在」依旧靠 1px 内描边 + 投影来定义，观感还是透明的。
  *
- * 作用范围只限正文 / 文章标题区 / 评论区；卡片标题不参与（有背景图时对比度本身够）。
+ * 光晕只作为补充：多层由紧到松的阴影，而不是单层 0.5em 大模糊——
+ * 8px 半径会在字腔里糊出一圈灰雾，中文衬线的横细竖粗被吃掉，长段落整片发虚。
+ *
+ * 作用范围只限正文 / 文章标题区 / 评论区；卡片标题不参与（卡片有自己的地板）。
  */
 html[data-surface="clear"] {
-	--surface-min-alpha: 0;
+	--surface-min-alpha: 0.12;
 	--surface-tint-min-alpha: 0;
+	--surface-floor-alpha: 0.12;
+}
+
+/*
+ * 正文在这一模式下改用主文本色。
+ * --color-text-secondary 是为「纸面」挑的柔和灰（浅色主题 #3a4357）；一旦它压在照片上，
+ * 实测核心笔画对比度只剩 3.0–3.3:1，AA 达标率 45–48%——观感就是「灰字糊在灰照片上」。
+ * 换成主文本色（#101828）后同一批像素达到 99.7–99.9%。层级让步于可读性，只在这个模式生效。
+ *
+ * 引用块必须单列：.prose blockquote 自己写死了 --color-text-secondary，
+ * 不覆盖只会得到「正文变黑、引用块还是灰的」。
+ */
+html[data-surface="clear"] :is(.prose, .prose blockquote) {
+	color: var(--color-text);
 }
 
 html[data-surface="clear"] :is(.prose, .article-hero, .momo-comment-root) {
 	text-shadow:
-		0 0 0.5em var(--surface-halo-color),
-		0 0 0.12em var(--surface-halo-color);
+		0 0 0.06em var(--surface-halo-color),
+		0 0 0.14em var(--surface-halo-color),
+		0 0 0.3em var(--surface-halo-color);
 }
 
 /* 代码块/行内代码/表格自带底色，再叠光晕只会边缘发脏 */

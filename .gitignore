@@ -55,6 +55,10 @@ coverage/
 AGENTS.md
 operations-log.md
 
+# 可读性实测（scripts/readability-measure.py 生成的底图、截图与报告）
+tests/visual/fixtures/
+tests/visual/.cache/
+
 # TypeScript incremental build cache
 node_modules/.cache/
 *.tsbuildinfo

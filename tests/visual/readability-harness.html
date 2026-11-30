@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-harness>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>阅读可读性实测页（clear / frost）</title>
+		<!--
+		多端阅读实测用的最小页面。
+
+		为什么不是直接测线上页面：线上没有配置背景图（`site-background` 里没有 img），
+		而「正文压在图上」正是要测的场景。所以这里只复刻与阅读有关的 DOM 层级与类名，
+		样式全部来自真实的 src/styles/global.css（用 vite 处理 @import 与字体），
+		背景图由 scripts/readability-measure.py 按 0028 迁移里记录的线上图亮度分布合成。
+
+		查询参数：
+		  mode=clear|frost   clear = 文章面板透明度拖到 0 + html[data-surface="clear"]
+		  theme=light|dark   data-theme
+		  plain=1            把所有正文文字设为透明并去掉光晕（用于取「纯背景」基准帧）
+		-->
+		<link rel="stylesheet" href="/src/styles/global.css" />
+		<style>
+			/* 给滚动条与右侧留白兜底，避免窗口宽度影响列宽判定 */
+			html,
+			body {
+				overflow: hidden;
+			}
+
+			/*
+			 * 这里不用 !important（biome 会告警），需要压过 global.css 时靠
+			 * 重复属性选择器抬高特异性：html[data-x][data-x] body … = (0,4,2)，
+			 * 高于 clear 模式的 (0,3,1)。
+			 */
+			html[data-harness][data-harness] body,
+			html[data-harness][data-harness] body *,
+			html[data-harness][data-harness] body *::before,
+			html[data-harness][data-harness] body *::after {
+				animation: none;
+				transition: none;
+			}
+
+			/* 与 Post.astro scoped 样式对齐：面板内边距与阅读列宽（scoped CSS 不在 global.css 里） */
+			.article-body {
+				margin-inline: auto;
+				width: 100%;
+				max-width: var(--max-width-prose);
+				padding: clamp(1.4rem, 1rem + 2vw, 2.5rem);
+			}
+
+			.article-prose {
+				margin-inline: auto;
+			}
+
+			/* 实测帧：去掉光晕，只留墨迹（光晕是装饰，不应计入「文字对比度」） */
+			html[data-halo="0"][data-halo="0"] body .prose,
+			html[data-halo="0"][data-halo="0"] body .prose * {
+				text-shadow: none;
+			}
+
+			/* plain 帧：保留布局，只去掉字形与光晕，得到同一区域的纯背景 */
+			html[data-plain][data-plain] body .prose,
+			html[data-plain][data-plain] body .prose * {
+				color: transparent;
+				text-shadow: none;
+			}
+		</style>
+	</head>
+	<body class="site-shell site-shell-has-background-image">
+		<div class="site-background" aria-hidden="true">
+			<img
+				src="/tests/visual/fixtures/background.png"
+				alt=""
+				class="site-background-image"
+				style="--bg-focus-x: 50; --bg-focus-y: 50; --bg-blur: 0px; --bg-scale: 1.12; --bg-opacity: 0.5"
+			/>
+		</div>
+		<div class="site-route-frame">
+			<main class="container site-main">
+				<article class="article-shell article-shell-no-sidebar">
+					<div class="article-main">
+						<div class="article-body glass-panel e-content">
+							<div class="prose article-prose">
+								<h2>透明背景下的正文，究竟还能不能读</h2>
+								<p>
+									把面板底色调薄之后，正文不再躺在一块白纸上，而是直接叠在背景图的每一个像素上。
+									这会立刻带来两个后果：同一段文字在不同位置的颜色背景完全不同，而我们的排版却假定它处处一致。
+									于是「某一段读起来很舒服」和「某一段怎么都看不清」会同时出现在同一屏里。
+								</p>
+								<p>
+									要判断这件事是否成立，不能靠截图看一眼。文字与背景之间的对比度是一个可以逐像素计算的量：
+									取文字最终渲染出的颜色与它脚下那个像素的颜色，套用 WCAG 的相对亮度公式，得到这一点的对比度。
+									正文的及格线是 4.5:1，大字号可以放宽到 3:1。
+								</p>
+								<h2>为什么要把设备分开测</h2>
+								<p>
+									窄屏不只是「列变窄」这么简单。字号刻度变小、行高被压紧、面板内边距收缩，
+									同一段话里的字数密度完全不同；更要紧的是，移动端为了省 GPU 直接关掉了磨玻璃的模糊，
+									于是背景图的高频细节一点不剩地留在文字下面。这正是最需要单独量一遍的地方。
+								</p>
+								<blockquote>
+									<p>
+										换句话说，桌面端的「看得清」并不能推出手机上的「看得清」，
+										这两者的差别不是程度问题，而是机制问题。
+									</p>
+								</blockquote>
+								<ul>
+									<li>桌面端：底色 12% + 约 24px 的背景模糊，细节已被压平；</li>
+									<li>平板端：介于两者之间，取决于视口是否越过 720px 的断点；</li>
+									<li>移动端：底色 12%，模糊关闭，正文与照片像素短兵相接。</li>
+								</ul>
+								<h2>读起来累不累，还有别的因素</h2>
+								<p>
+									对比度只是必要条件。字间距、行高、字重、每行字数都会影响长时间阅读的疲劳程度。
+									行高 1.95 给了汉字足够的呼吸空间，但一旦光晕半径接近笔画宽度，字腔就会被灰雾填满，
+									这时候哪怕对比度数字很好看，读起来仍然是一片模糊。
+								</p>
+								<p>
+									所以判断标准应当同时看两条：核心笔画像素的对比度达标率，以及光晕是否吃掉了字腔。
+									前者可以逐像素算，后者只能看渲染结果里笔画之间是否还留着背景色。
+									这就是这套实测要同时输出数字与截图的原因。
+								</p>
+							</div>
+						</div>
+					</div>
+				</article>
+			</main>
+		</div>
+		<script type="module">
+			const params = new URLSearchParams(location.search);
+			const rawMode = params.get("mode") ?? "frost";
+			const mode = rawMode === "clear" ? "clear" : "frost";
+			const theme = params.get("theme") === "dark" ? "dark" : "light";
+			const plain = params.get("plain") === "1";
+
+			const root = document.documentElement;
+			root.dataset.theme = theme;
+			if (mode === "clear") root.dataset.surface = "clear";
+			if (plain) root.dataset.plain = "";
+			if (params.get("halo") === "0") root.dataset.halo = "0";
+
+			// 与 Base.astro 的 surfaceStyle 同构：透明度 / 模糊由设置注入到 body 上
+			document.body.style.cssText = [
+				"--hero-card-opacity: 14",
+				"--hero-card-blur: 18px",
+				"--post-card-opacity: 14",
+				"--post-card-blur: 18px",
+				`--article-panel-opacity: ${mode === "frost" ? 14 : 0}`,
+				"--article-panel-blur: 18px",
+			].join(";");
+
+			// 供脚本判断「页面已按预期配置」的哨兵
+			document.documentElement.dataset.ready = `${mode}-${theme}${plain ? "-plain" : ""}`;
+		</script>
+	</body>
+</html>
