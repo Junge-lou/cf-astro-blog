@@ -278,6 +278,16 @@ describe("后台接口", () => {
 		}
 	});
 
+	test("GET /shuoshuo 接受旧记录带 Z 的 ISO 游标", async () => {
+		const res = await app.request(
+			"/shuoshuo?before=2026-05-03T05%3A42%3A40.738Z&beforeId=3&limit=1",
+			undefined,
+			{ ...mockEnv, DB: createShuoshuoMockD1().db } as unknown as Env,
+		);
+
+		assert.equal(res.status, 200);
+	});
+
 	test("GET /health 会返回健康状态", async () => {
 		const res = await app.request("/health");
 		assert.equal(res.status, 200);
