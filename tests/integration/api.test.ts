@@ -51,6 +51,36 @@ function createMockD1() {
 	return { db, calls };
 }
 
+function createShuoshuoMockD1() {
+	const calls: Array<{ sql: string; params: unknown[] }> = [];
+	const rows = [
+		{ id: 43, content: "最新说说", createdAt: "2026-12-01 03:17:47" },
+		{ id: 42, content: "第二条", createdAt: "2026-11-29 14:14:09" },
+		{ id: 41, content: "第三条", createdAt: "2026-11-18 08:07:47" },
+	];
+
+	const db = {
+		prepare(sql: string) {
+			return {
+				bind(...params: unknown[]) {
+					return {
+						raw: async () => {
+							calls.push({ sql, params });
+							return rows.map((item) => Object.values(item));
+						},
+						all: async () => {
+							calls.push({ sql, params });
+							return { results: rows };
+						},
+					};
+				},
+			};
+		},
+	} as unknown as D1Database;
+
+	return { db, calls };
+}
+
 function createMcpPostMockD1() {
 	const calls: Array<{ sql: string; params: unknown[] }> = [];
 	let nextCategoryId = 3100;
@@ -202,6 +232,52 @@ function createMcpReadMockD1(options?: { mcpEnabled?: boolean }) {
 }
 
 describe("后台接口", () => {
+	test("GET /shuoshuo 使用稳定游标返回历史说说", async () => {
+		const { db, calls } = createShuoshuoMockD1();
+		const res = await app.request(
+			"/shuoshuo?limit=2",
+			{ headers: { accept: "application/json" } },
+			{ ...mockEnv, DB: db } as unknown as Env,
+		);
+
+		assert.equal(res.status, 200);
+		assert.equal(
+			res.headers.get("cache-control"),
+			"public, max-age=30, stale-while-revalidate=300",
+		);
+		const body = (await res.json()) as {
+			items: Array<{ id: number; content: string; createdAtLabel: string }>;
+			nextCursor: { createdAt: string; id: number } | null;
+		};
+		assert.equal(body.items.length, 2);
+		assert.equal(body.items[0]?.id, 43);
+		assert.ok(body.items[0]?.createdAtLabel);
+		assert.deepEqual(body.nextCursor, {
+			createdAt: "2026-11-29 14:14:09",
+			id: 42,
+		});
+
+		const query = calls[0];
+		assert.ok(query);
+		assert.match(query.sql, /status"\s*=\s*\?/u);
+		assert.match(query.sql, /ORDER BY .*created_at.*DESC.*id.*DESC/iu);
+		assert.equal(query.params.at(-1), 3);
+	});
+
+	test("GET /shuoshuo 会拒绝不完整或非法游标", async () => {
+		for (const path of [
+			"/shuoshuo?before=2026-12-01%2003%3A17%3A47",
+			"/shuoshuo?before=bad&beforeId=42",
+			"/shuoshuo?before=2026-12-01%2003%3A17%3A47&beforeId=-1",
+		]) {
+			const res = await app.request(path, undefined, {
+				...mockEnv,
+				DB: createShuoshuoMockD1().db,
+			} as unknown as Env);
+			assert.equal(res.status, 400);
+		}
+	});
+
 	test("GET /health 会返回健康状态", async () => {
 		const res = await app.request("/health");
 		assert.equal(res.status, 200);

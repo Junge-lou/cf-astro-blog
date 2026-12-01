@@ -1,3 +1,16 @@
+# cf-astro-blog v1.15 — 说说历史游标分页
+
+**2026-12-01**
+
+- 首屏仍由静态 HTML 输出最近 20 条
+- 新增 `/api/shuoshuo` 游标分页接口，可继续加载全部已发布历史
+- 游标同时使用 `created_at` 与 `id`，避免同一秒多条时重复或漏项
+- 新增 `shuoshuo_status_created_id_idx` 复合索引
+- “加载更多”渐进增强，失败可重试，不依赖内联 HTML
+- 新增 API、查询计划、页面结构与脚本安全测试
+
+---
+
 # cf-astro-blog v1.14 — Workers Builds 单一部署者
 
 **2026-12-01**

@@ -146,9 +146,14 @@ export const shuoshuoPosts = sqliteTable(
 		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 		updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
 	},
-	// 公开列表是 `WHERE status='published' ORDER BY created_at DESC LIMIT 20`，
-	// 此前没有任何索引，等于每次访问都全表扫描再排序。
-	(table) => [index("shuoshuo_status_created_idx").on(table.status, sql`${table.createdAt} DESC`)],
+	// 公开列表按 created_at + id 做稳定游标分页；id 用于同一秒内多条的排序。
+	(table) => [
+		index("shuoshuo_status_created_id_idx").on(
+			table.status,
+			sql`${table.createdAt} DESC`,
+			sql`${table.id} DESC`,
+		),
+	],
 );
 
 // ─── 友链申请与展示 ───────────────────────────────────────────────────────────

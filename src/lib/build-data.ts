@@ -57,6 +57,7 @@ export interface BuildFriend {
 }
 
 export interface BuildShuoshuo {
+	id: number;
 	content: string;
 	createdAt: string;
 }
@@ -67,6 +68,7 @@ interface RawBuildData {
 	categories?: BuildCategory[];
 	friends?: BuildFriend[];
 	shuoshuo?: BuildShuoshuo[];
+	shuoshuoHasMore?: boolean;
 	appearance?: SiteAppearance | null;
 	billSettings?: BillSettings | null;
 }
@@ -79,6 +81,7 @@ export const BUILD_DATA = {
 	categories: rawData.categories ?? [],
 	friends: rawData.friends ?? [],
 	shuoshuo: rawData.shuoshuo ?? [],
+	shuoshuoHasMore: rawData.shuoshuoHasMore ?? false,
 	appearance: rawData.appearance ?? DEFAULT_SITE_APPEARANCE,
 	billSettings: rawData.billSettings ?? DEFAULT_BILL_SETTINGS,
 } as const;

@@ -94,6 +94,9 @@
 /not-found-terminal.js
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/shuoshuo-history.js
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /theme.js
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 

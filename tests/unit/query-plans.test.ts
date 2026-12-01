@@ -28,6 +28,7 @@ const DRIZZLE_DIR = join(ROOT, "drizzle");
 
 /** 索引迁移文件名（含 ANALYZE 的那个）。 */
 const INDEX_MIGRATION = "0025_public_query_indexes.sql";
+const CURSOR_INDEX_MIGRATION = "0035_shuoshuo_cursor_index.sql";
 
 /** 与 src/lib/public-content.ts 的 getPublicPostVisibilityCondition() 等价。 */
 const VISIBILITY = `(
@@ -106,10 +107,13 @@ const HOT_QUERIES: Array<{ name: string; source: string; sql: string }> = [
 			WHERE ${VISIBILITY} ORDER BY blog_posts.updated_at DESC`,
 	},
 	{
-		name: "说说列表",
-		source: "src/pages/shuoshuo.astro",
-		sql: `SELECT content, created_at FROM shuoshuo_posts
-			WHERE status = 'published' ORDER BY created_at DESC LIMIT 20`,
+		name: "说说游标分页",
+		source: "src/admin/routes/public-shuoshuo.ts",
+		sql: `SELECT id, content, created_at FROM shuoshuo_posts
+			WHERE status = 'published'
+			  AND (created_at < '2026-04-01T00:00:30.000Z'
+			       OR (created_at = '2026-04-01T00:00:30.000Z' AND id < 400))
+			ORDER BY created_at DESC, id DESC LIMIT 21`,
 	},
 ];
 
@@ -294,7 +298,7 @@ describe("公开页面热点查询的查询计划", async () => {
 			"posts_public_pinned_idx",
 			"posts_public_sitemap_idx",
 			"blog_post_tags_tag_idx",
-			"shuoshuo_status_created_idx",
+			"shuoshuo_status_created_id_idx",
 		];
 		const missing = required.filter((name) => !existing.has(name));
 
@@ -315,6 +319,12 @@ describe("公开页面热点查询的查询计划", async () => {
 				"完全不被规划器采用（实测归档列表会从 0.15ms 退回 3.9ms、搜索从 0.67ms 退回 25.9ms）。\n" +
 				"相关说明见文件开头的注释。",
 		);
+	});
+
+	test("说说游标索引迁移保留 ANALYZE", async () => {
+		const source = await readFile(join(DRIZZLE_DIR, CURSOR_INDEX_MIGRATION), "utf8");
+
+		assert.match(source, /^\s*ANALYZE\s+shuoshuo_posts\s*;/mu);
 	});
 
 	test("热点查询全部走索引，不做全表扫描或全量排序", async () => {

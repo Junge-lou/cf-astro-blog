@@ -29,6 +29,7 @@ const EMPTY_SNAPSHOT = {
 	categories: [],
 	friends: [],
 	shuoshuo: [],
+	shuoshuoHasMore: false,
 	appearance: null,
 	billSettings: null,
 };
@@ -154,11 +155,11 @@ ORDER BY name ASC
 `;
 
 const SHUOSHUO_SQL = `
-SELECT content, created_at AS createdAt
+SELECT id, content, created_at AS createdAt
 FROM shuoshuo_posts
 WHERE status = 'published'
-ORDER BY created_at DESC
-LIMIT 20
+ORDER BY created_at DESC, id DESC
+LIMIT 21
 `;
 
 const APPEARANCE_SQL = "SELECT * FROM site_appearance_settings WHERE id = 1 LIMIT 1";
@@ -178,7 +179,9 @@ try {
 
 const categories = query(CATEGORIES_SQL);
 const friends = query(FRIENDS_SQL);
-const shuoshuo = query(SHUOSHUO_SQL);
+const shuoshuoRows = query(SHUOSHUO_SQL);
+const shuoshuo = shuoshuoRows.slice(0, 20);
+const shuoshuoHasMore = shuoshuoRows.length > 20;
 const appearanceRow = query(APPEARANCE_SQL)[0] ?? null;
 const appearanceCamel = appearanceRow ? camelizeRow(appearanceRow) : null;
 
@@ -232,6 +235,7 @@ writeSnapshot({
 	categories,
 	friends,
 	shuoshuo,
+	shuoshuoHasMore,
 	appearance,
 	billSettings,
 });
