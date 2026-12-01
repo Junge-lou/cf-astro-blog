@@ -1,6 +1,6 @@
 # Workers Builds 单一部署者改造计划
 
-> 状态：代码、本地验证与 Workers Builds 远程配置完成；等待首次生产构建（2026-12-01）
+> 状态：已完成（2026-12-01）
 > 目标站点：`https://ffaff.fun`
 > 决策：**Cloudflare Workers Builds 是唯一生产部署者。GitHub Actions 只承担 CI 与 Webmention 通知，不再部署 Worker。**
 
@@ -163,7 +163,19 @@
 5. Deploy Hook：`Admin content refresh`。
 6. Worker Secret：`WORKERS_BUILD_DEPLOY_HOOK_URL`。
 
+### 首次生产构建结果
+
+- Build UUID：`7d1db8bb-60bd-403b-ad90-b06e7617a0c8`
+- 构建结果：`success`
+- 远程 D1 导出：32 篇文章、11 个分类、7 个友链、20 条说说
+- 静态头规则：29 条有效
+- Worker Version：`adb097e4-7528-4ebc-8cb8-a55059106e25`
+- 线上首页 `build-id`：`2026-12-01T02:25:25.510Z`
+- `/friends` 返回 `max-age=60` 与 CSP
+- `/api/health` 返回 200
+- GitHub CI：`success`
+- GitHub 远端仅保留 `CI` 与 `Webmention 自动发送`
+
 仍需人工完成：
 
 1. 在 GitHub 仓库 Secrets 中添加 `CLOUDFLARE_D1_READ_TOKEN`，供 Webmention 工作流读取 D1。
-2. 将 Cloudflare Browser Cache TTL 设为 `Respect Existing Headers`。
