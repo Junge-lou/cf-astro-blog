@@ -24,8 +24,9 @@
 	max-width: clamp(18rem, 48vw, 42rem);
 	width: fit-content;
 	padding: 1rem 1.35rem;
-	background: rgb(var(--card-surface-rgb) / 0.94);
-	border: 1px solid rgb(var(--card-surface-rgb) / 0.92);
+	/* 必须用逗号写法：rgb(var(--x) / a) 会展开成 rgb(20, 34, 60 / 0.94)，是非法值 */
+	background: rgba(var(--card-surface-rgb), 0.94);
+	border: 1px solid rgba(var(--card-surface-rgb), 0.92);
 	border-radius: 1.75rem 1.75rem 1.75rem 0.8rem;
 	box-shadow: 0 12px 28px rgb(0 31 82 / 0.12);
 	backdrop-filter: blur(18px);
@@ -37,23 +38,15 @@
 .shuoshuo-card.glass-panel:hover {
 	transform: translateY(-2px);
 	box-shadow: 0 20px 32px rgb(0 31 82 / 0.16);
-	background: rgb(var(--card-surface-rgb) / 0.98);
+	background: rgba(var(--card-surface-rgb), 0.98);
 }
 
+/*
+ * 关掉 glass-panel 的染色层：气泡自己有 94% 底色 + 背景模糊，
+ * 再叠一层会按页面主题把右侧浅蓝气泡压成灰蓝，跟着变暗的文字也读不清。
+ */
 .shuoshuo-card.glass-panel::after {
-	content: "";
-	position: absolute;
-	bottom: 0.85rem;
-	left: 1.1rem;
-	width: 0.95rem;
-	height: 0.95rem;
-	background: inherit;
-	border-bottom-right-radius: 0.28rem;
-	transform: translateY(50%) rotate(45deg);
-	z-index: -1;
-	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
-	border-right: 1px solid rgba(255, 255, 240, 0.35);
-	border-bottom: 1px solid rgba(255, 255, 240, 0.35);
+	content: none;
 }
 
 .shuoshuo-card.right.glass-panel {
@@ -63,19 +56,10 @@
 	border-color: rgba(198, 222, 245, 0.9);
 }
 
-.shuoshuo-card.right.glass-panel::after {
-	left: auto;
-	right: 1rem;
-	border-right: none;
-	border-bottom: none;
-	border-top: 1px solid rgba(170, 200, 230, 0.4);
-	border-left: 1px solid rgba(170, 200, 230, 0.4);
-}
-
 .shuoshuo-card-content {
 	white-space: pre-wrap;
 	line-height: 1.7;
-	color: #1f2e3f;
+	color: var(--color-text);
 	font-size: var(--text-md);
 	font-weight: 500;
 	word-break: break-word;
@@ -83,13 +67,22 @@
 
 .shuoshuo-card-time {
 	font-size: var(--text-sm);
-	color: #6c818f;
+	color: var(--color-text-muted);
 	margin-top: 0.2rem;
 	align-self: flex-end;
 	display: flex;
 	align-items: center;
 	gap: 0.35rem;
 	letter-spacing: 0.2px;
+}
+
+/* 右侧气泡固定浅蓝底，文字不能跟随暗色主题变亮 */
+.shuoshuo-card.right.glass-panel .shuoshuo-card-content {
+	color: #1f2e3f;
+}
+
+.shuoshuo-card.right.glass-panel .shuoshuo-card-time {
+	color: #6c818f;
 }
 
 .shuoshuo-card-time::before {
@@ -128,23 +121,8 @@
 		padding: 0.95rem 1rem;
 	}
 
-	.shuoshuo-card.glass-panel::after {
-		left: 1rem;
-		right: auto;
-		bottom: 0.72rem;
-	}
-
 	.shuoshuo-card.right.glass-panel {
 		align-self: stretch;
 		border-radius: 1.75rem 1.75rem 1.75rem 0.8rem;
-	}
-
-	.shuoshuo-card.right.glass-panel::after {
-		left: 1rem;
-		right: auto;
-		border-right: 1px solid rgba(200, 222, 245, 0.6);
-		border-bottom: 1px solid rgba(200, 222, 245, 0.6);
-		border-left: none;
-		border-top: none;
 	}
 }
