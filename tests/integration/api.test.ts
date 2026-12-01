@@ -241,10 +241,7 @@ describe("后台接口", () => {
 		);
 
 		assert.equal(res.status, 200);
-		assert.equal(
-			res.headers.get("cache-control"),
-			"public, max-age=30, stale-while-revalidate=300",
-		);
+		assert.equal(res.headers.get("cache-control"), "no-store");
 		const body = (await res.json()) as {
 			items: Array<{ id: number; content: string; createdAtLabel: string }>;
 			nextCursor: { createdAt: string; id: number } | null;

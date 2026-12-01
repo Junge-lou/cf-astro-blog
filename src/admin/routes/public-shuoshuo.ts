@@ -64,7 +64,7 @@ publicShuoshuo.get("/", async (c) => {
 	}));
 	const lastItem = items.at(-1);
 
-	c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
+	c.header("Cache-Control", "no-store");
 	return c.json({
 		items,
 		nextCursor: hasMore && lastItem ? { createdAt: lastItem.createdAt, id: lastItem.id } : null,

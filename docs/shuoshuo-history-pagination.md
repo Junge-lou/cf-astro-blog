@@ -74,6 +74,7 @@ ON shuoshuo_posts(status, created_at DESC, id DESC);
 - 新卡片使用 `textContent` 写入内容，不使用未转义 HTML
 - 请求失败时按钮恢复，可重试
 - 没有下一页时显示“已经加载全部说说”
+- 历史接口按需查询 D1，并返回 `Cache-Control: no-store`，避免部署或内容更新后继续命中旧分页响应
 
 ## 验收
 
