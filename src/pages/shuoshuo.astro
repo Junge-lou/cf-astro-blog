@@ -35,6 +35,7 @@ const nextCursor = shuoshuoList.at(-1);
 				class="button button-secondary shuoshuo-load-more"
 				data-shuoshuo-load-more
 				data-endpoint="/api/shuoshuo"
+				data-api-version={__BUILD_ID__}
 				data-before={nextCursor.createdAt}
 				data-before-id={nextCursor.id}
 			>

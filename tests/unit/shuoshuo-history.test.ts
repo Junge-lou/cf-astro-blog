@@ -8,6 +8,7 @@ describe("说说历史加载", () => {
 
 		assert.match(source, /data-shuoshuo-list/u);
 		assert.match(source, /data-shuoshuo-load-more/u);
+		assert.match(source, /data-api-version=\{__BUILD_ID__\}/u);
 		assert.match(source, /data-before=\{nextCursor\.createdAt\}/u);
 		assert.match(source, /data-before-id=\{nextCursor\.id\}/u);
 		assert.match(source, /src="\/shuoshuo-history\.js"/u);
@@ -18,6 +19,7 @@ describe("说说历史加载", () => {
 
 		assert.match(source, /url\.searchParams\.set\("before", before\)/u);
 		assert.match(source, /url\.searchParams\.set\("beforeId", beforeId\)/u);
+		assert.match(source, /url\.searchParams\.set\("v", button\.dataset\.apiVersion\)/u);
 		assert.match(source, /payload\.nextCursor/u);
 		assert.match(source, /content\.textContent = item\.content/u);
 		assert.doesNotMatch(source, /innerHTML/u);

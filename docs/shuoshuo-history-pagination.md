@@ -75,6 +75,7 @@ ON shuoshuo_posts(status, created_at DESC, id DESC);
 - 请求失败时按钮恢复，可重试
 - 没有下一页时显示“已经加载全部说说”
 - 历史接口按需查询 D1，并返回 `Cache-Control: no-store`，避免部署或内容更新后继续命中旧分页响应
+- 客户端请求携带页面 `build-id` 作为 `v` 参数，跨部署时不会复用旧 URL 的缓存响应
 
 ## 验收
 

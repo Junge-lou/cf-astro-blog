@@ -42,6 +42,9 @@
 				url.searchParams.set("before", before);
 				url.searchParams.set("beforeId", beforeId);
 				url.searchParams.set("limit", "20");
+				if (button.dataset.apiVersion) {
+					url.searchParams.set("v", button.dataset.apiVersion);
+				}
 
 				const response = await fetch(url, {
 					headers: { accept: "application/json" },
