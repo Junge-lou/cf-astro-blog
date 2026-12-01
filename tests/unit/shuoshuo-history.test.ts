@@ -14,6 +14,26 @@ describe("说说历史加载", () => {
 		assert.match(source, /src="\/shuoshuo-history\.js"/u);
 	});
 
+	test("气泡样式放在全局样式表，动态插入的历史卡片也能命中", async () => {
+		const page = await readFile("src/pages/shuoshuo.astro", "utf8");
+		const styles = await readFile("src/styles/shuoshuo.css", "utf8");
+
+		assert.match(page, /import "@\/styles\/shuoshuo\.css";/u);
+		// scoped <style> 会被编译成 .shuoshuo-card[data-astro-cid-…]，
+		// 客户端用 createElement 生成的卡片没有该属性，因此不能再写在里面。
+		assert.doesNotMatch(page, /<style>/u);
+		for (const selector of [
+			".shuoshuo-grid",
+			".shuoshuo-card.glass-panel",
+			".shuoshuo-card.right.glass-panel",
+			".shuoshuo-card-content",
+			".shuoshuo-card-time",
+			".shuoshuo-history",
+		]) {
+			assert.match(styles, new RegExp(`^${selector.replaceAll(".", "\\.")}\\s*\\{`, "mu"));
+		}
+	});
+
 	test("客户端追加历史时使用 textContent，不拼接未转义 HTML", async () => {
 		const source = await readFile("public/shuoshuo-history.js", "utf8");
 

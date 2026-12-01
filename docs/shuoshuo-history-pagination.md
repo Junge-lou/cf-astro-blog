@@ -76,6 +76,9 @@ ON shuoshuo_posts(status, created_at DESC, id DESC);
 - 没有下一页时显示“已经加载全部说说”
 - 历史接口按需查询 D1，并返回 `Cache-Control: no-store`，避免部署或内容更新后继续命中旧分页响应
 - 客户端请求携带页面 `build-id` 作为 `v` 参数，跨部署时不会复用旧 URL 的缓存响应
+- 气泡样式写在全局样式表 `src/styles/shuoshuo.css`，不放在页面 scoped `<style>`：
+  Astro scoped 样式会编译成 `.shuoshuo-card[data-astro-cid-…]`，而脚本用
+  `createElement` 追加的历史卡片没有该属性，会丢失气泡外观与左右交替布局
 
 ## 验收
 
@@ -84,4 +87,5 @@ ON shuoshuo_posts(status, created_at DESC, id DESC);
 - API 拒绝不完整/非法游标
 - API 默认每页 20 条，最多 50 条
 - 静态页面包含首屏游标与加载按钮
+- 追加的历史卡片保留气泡样式与左右交替布局
 - 完整测试、构建和 Workers Builds 部署通过
