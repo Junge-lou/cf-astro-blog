@@ -47,13 +47,21 @@ describe("公开内容刷新", () => {
 
 		// 只递增版本号 → 预渲染页面停更；只触发部署 → 重建完成前 SSR 页面仍是旧缓存。
 		assert.match(source, /bumpContentCacheVersion\(env\)/u);
-		assert.match(source, /triggerDeployHook\(env, payload\)/u);
+		assert.match(source, /triggerPublicRefreshHooks\(env, payload\)/u);
 	});
 
 	test("文章路由复用同一刷新助手", async () => {
 		const source = await readFile("src/admin/routes/posts.ts", "utf8");
 
 		assert.match(source, /refreshPublicContent\(c\.env, hookPayload\)/u);
+	});
+
+	test("MCP 公开写操作复用同一刷新助手", async () => {
+		const source = await readFile("src/admin/routes/mcp.ts", "utf8");
+
+		assert.equal(source.split("refreshPublicContent(").length - 1, 2);
+		assert.ok(!source.includes("triggerPublicRefreshHooks"));
+		assert.ok(!source.includes("bumpContentCacheVersion"));
 	});
 
 	test("GitHub Actions 不包含生产部署命令", async () => {

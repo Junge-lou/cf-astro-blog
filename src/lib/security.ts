@@ -1401,7 +1401,6 @@ function renderChat(code: string): string {
 	const raw = code.trim();
 
 	// 分割 YAML 配置 与 消息内容
-	const configSeparator = raw.indexOf("\n---");
 	let configBlock = "";
 	let messagesBlock = raw;
 

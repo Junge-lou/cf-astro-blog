@@ -14,7 +14,7 @@
  *
  * 钩子失败只记日志，不影响保存结果。Workers Builds 自己负责排队与构建历史。
  */
-import { triggerDeployHook } from "@/admin/lib/deploy-hook";
+import { triggerPublicRefreshHooks } from "@/admin/lib/public-refresh-hooks";
 import { runInBackground } from "@/lib/background";
 import { bumpContentCacheVersion } from "@/lib/content-version";
 
@@ -26,8 +26,7 @@ export interface PublicRefreshPayload {
 }
 
 export async function refreshPublicContent(env: Env, payload: PublicRefreshPayload): Promise<void> {
-	// 钩子最长等 6 秒，且只负责排队重建/通知；交给 waitUntil 在响应后继续跑。
-	runInBackground(triggerDeployHook(env, payload));
-	// 版本号递增留在关键路径上：它决定 SSR 页面何时对访客可见。
+	// 先让 SSR 缓存失效，再异步排队重建预渲染页面和 Webmention。
 	await bumpContentCacheVersion(env);
+	runInBackground(triggerPublicRefreshHooks(env, payload));
 }

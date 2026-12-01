@@ -39,14 +39,15 @@ function runD1(command, mode) {
 		`${NPX} wrangler d1 execute DB ${modeFlag} --command "${escapeShellArg(command)}" --json`,
 		{ encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], shell: true },
 	);
+	const output = String(stdout);
 
-	const jsonStart = stdout.indexOf("[");
-	const jsonEnd = stdout.lastIndexOf("]");
+	const jsonStart = output.indexOf("[");
+	const jsonEnd = output.lastIndexOf("]");
 	if (jsonStart < 0 || jsonEnd < jsonStart) {
-		throw new Error(`wrangler 输出中未找到可解析的 JSON 结果: ${stdout.slice(0, 500)}`);
+		throw new Error(`wrangler 输出中未找到可解析的 JSON 结果: ${output.slice(0, 500)}`);
 	}
 
-	const parsed = JSON.parse(stdout.slice(jsonStart, jsonEnd + 1));
+	const parsed = JSON.parse(output.slice(jsonStart, jsonEnd + 1));
 	const rows = Array.isArray(parsed) ? parsed[0]?.results : [];
 	return Array.isArray(rows) ? rows : [];
 }
@@ -58,12 +59,6 @@ function escapeSql(value) {
 function sqlString(value) {
 	if (value === null || value === undefined) return "NULL";
 	return `'${escapeSql(value)}'`;
-}
-
-function sqlInt(value, fallback = "NULL") {
-	if (value === null || value === undefined) return fallback;
-	const n = Number(value);
-	return Number.isInteger(n) ? String(n) : fallback;
 }
 
 function buildSlug(title) {

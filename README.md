@@ -2,7 +2,7 @@
 
 > 基于 Astro 7 + Hono + Cloudflare Workers 的全栈博客站点，内置管理后台、Markdown 写作流、友链审核、Webmention、AI 端点与 MCP 服务。
 
-[快速部署](#5-快速部署) · [日常使用](#6-日常使用) · [发文方式](./docs/posting-workflows.md) · [维护手册](./docs/maintenance-guide.md) · [部署链路改造](./docs/workers-builds-single-deployer-plan.md) · [媒体优化](./docs/media-optimization.md) · [国内访问优化](./docs/china-access-performance.md) · [架构对比与偏差](./docs/architecture-vs-mainstream.md) · [官方建议核对](./docs/official-guidance-astro-hono-workers.md) · [发布记录](./docs/release-notes.md)
+[快速部署](#5-快速部署) · [日常使用](#6-日常使用) · [发文方式](./docs/posting-workflows.md) · [维护手册](./docs/maintenance-guide.md) · [部署链路改造](./docs/workers-builds-single-deployer-plan.md) · [代码清理记录](./docs/code-review-cleanup-2026-12-01.md) · [媒体优化](./docs/media-optimization.md) · [国内访问优化](./docs/china-access-performance.md) · [架构对比与偏差](./docs/architecture-vs-mainstream.md) · [官方建议核对](./docs/official-guidance-astro-hono-workers.md) · [发布记录](./docs/release-notes.md)
 
 ---
 
@@ -459,8 +459,17 @@ Webmention 工作流需要：
 | --- | --- |
 | `CLOUDFLARE_D1_READ_TOKEN` | 仅允许读取 D1，不需要 Workers 部署权限 |
 
-如果不需要自动 Webmention，可以不配置 `AUTO_DEPLOY_WEBHOOK_URL`；这不会影响内容写入
-或 Workers Builds 重建。
+Worker 侧触发 Webmention 还需要：
+
+| Secret 名 | 说明 |
+| --- | --- |
+| `WEBMENTION_DISPATCH_URL` | GitHub `repository_dispatch` 接口 |
+| `WEBMENTION_DISPATCH_TOKEN` | 仅允许向该仓库发送 dispatch 的 GitHub Token |
+| `WEBMENTION_DISPATCH_EVENT_TYPE` | 默认 `rebuild-search-index` |
+
+旧 `AUTO_DEPLOY_WEBHOOK_URL` / `AUTO_DEPLOY_WEBHOOK_SECRET` /
+`AUTO_DEPLOY_GITHUB_EVENT_TYPE` 继续作为过渡回退；配置新名称后可删除旧 Secret。
+如果不需要自动 Webmention，可以不配置这些变量，不影响内容写入或 Workers Builds 重建。
 
 ---
 
@@ -753,7 +762,7 @@ Workers Builds 是唯一生产部署者，排查时不要转而启用 GitHub Act
 
 ### Q: 发文后对方没收到 Webmention
 
-1. 确认 `AUTO_DEPLOY_WEBHOOK_URL` / `AUTO_DEPLOY_WEBHOOK_SECRET` 已配置；
+1. 确认 `WEBMENTION_DISPATCH_URL` / `WEBMENTION_DISPATCH_TOKEN` 已配置；
    未配置时只跳过投递，不影响发文
 2. 到 GitHub Actions 看 `Webmention 自动发送` 最近一次运行日志
 3. 手动跑 `node scripts/send-webmentions.mjs --remote --slug=文章slug` 看具体报错；

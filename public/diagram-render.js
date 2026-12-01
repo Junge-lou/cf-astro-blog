@@ -18,25 +18,6 @@
 		});
 	}
 
-	function parseYamlLike(code) {
-		// 简易解析：尝试提取 key: value 对
-		const result = {};
-		for (const line of code.split("\n")) {
-			const match = line.match(/^\s*(\w+)\s*:\s*(.+)$/);
-			if (match) {
-				let value = match[2].trim();
-				if (
-					(value.startsWith('"') && value.endsWith('"')) ||
-					(value.startsWith("'") && value.endsWith("'"))
-				) {
-					value = value.slice(1, -1);
-				}
-				result[match[1]] = value;
-			}
-		}
-		return result;
-	}
-
 	async function renderMermaid() {
 		const containers = document.querySelectorAll(".prose-mermaid");
 		if (!containers.length) return;
@@ -55,7 +36,7 @@
 
 				try {
 					const { svg } = await window.mermaid.render(
-						"mermaid-" + Math.random().toString(36).slice(2),
+						`mermaid-${Math.random().toString(36).slice(2)}`,
 						code,
 					);
 					container.innerHTML = svg;

@@ -168,7 +168,7 @@ CLI 的 `--limit` 截断的是「已解析出的端点总数」，所以文章�
 后台保存文章
   └─ handlePublicContentChange()
        ├─ bumpContentCacheVersion()            ← 关键路径：让边缘缓存立即失效
-       └─ waitUntil(triggerDeployHook())
+       └─ waitUntil(triggerPublicRefreshHooks())
             ├─ Workers Builds Deploy Hook     ← 唯一生产部署
             └─ GitHub repository_dispatch     ← 仅 Webmention
                  └─ node scripts/send-webmentions.mjs --remote --slug=<slug>
@@ -195,7 +195,7 @@ CLI 的 `--limit` 截断的是「已解析出的端点总数」，所以文章�
 | `src/layouts/Post.astro` | 文章页挂载面板（`aria-label="回应"` 保留区块可访问名） |
 | `src/middleware.ts` | CSP：`connect-src` / `form-action` / `frame-src` 放行 `webmention.io` |
 | `scripts/send-webmentions.mjs` | 出站：D1 → 临时 RSS → `wm --send` |
-| `src/admin/lib/deploy-hook.ts` | 触发 Workers Builds Hook 与可选 GitHub Webmention dispatch |
+| `src/admin/lib/public-refresh-hooks.ts` | 触发 Workers Builds Hook 与可选 GitHub Webmention dispatch |
 | `src/admin/routes/posts.ts` | 保存后递增缓存版本 + 触发补发 |
 | `.github/workflows/webmention.yml` | 只发送 Webmention，不部署 |
 | `tests/unit/webmention.test.ts` | `target[]` 语法、尾斜杠去重、端点推导 |

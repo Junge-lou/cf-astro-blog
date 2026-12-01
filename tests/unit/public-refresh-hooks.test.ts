@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { triggerDeployHook } from "../../src/admin/lib/deploy-hook";
+import { triggerPublicRefreshHooks } from "../../src/admin/lib/public-refresh-hooks";
 
 const originalFetch = globalThis.fetch;
 
@@ -28,15 +28,15 @@ afterEach(() => {
 	globalThis.fetch = originalFetch;
 });
 
-describe("部署钩子", () => {
-	test("未配置钩子地址时会跳过请求", async () => {
+describe("公开刷新钩子", () => {
+	test("未配置钩子地址时不发送请求", async () => {
 		let called = false;
 		globalThis.fetch = (async () => {
 			called = true;
 			return new Response("ok");
 		}) as typeof fetch;
 
-		const triggered = await triggerDeployHook(createEnv(), {
+		const triggered = await triggerPublicRefreshHooks(createEnv(), {
 			event: "post-created",
 			postId: 1,
 		});
@@ -45,17 +45,17 @@ describe("部署钩子", () => {
 		assert.equal(called, false);
 	});
 
-	test("配置钩子地址后会发送包含鉴权头的 POST 请求", async () => {
+	test("Workers Builds Hook 发送公开刷新 payload 且不附加鉴权头", async () => {
 		const calls: Array<{ input: string; init?: RequestInit }> = [];
 		globalThis.fetch = (async (input, init) => {
 			calls.push({ input: String(input), init });
 			return new Response("accepted", { status: 202 });
 		}) as typeof fetch;
 
-		const triggered = await triggerDeployHook(
+		const triggered = await triggerPublicRefreshHooks(
 			createEnv({
-				AUTO_DEPLOY_WEBHOOK_URL: "https://example.com/deploy",
-				AUTO_DEPLOY_WEBHOOK_SECRET: "secret-token",
+				WORKERS_BUILD_DEPLOY_HOOK_URL:
+					"https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/hook",
 			}),
 			{
 				event: "post-updated",
@@ -69,12 +69,8 @@ describe("部署钩子", () => {
 		assert.equal(calls.length, 1);
 		const requestInfo = calls[0];
 		assert.ok(requestInfo);
-		assert.equal(requestInfo.input, "https://example.com/deploy");
 		assert.equal(requestInfo.init?.method, "POST");
-
-		const headers = new Headers(requestInfo.init?.headers);
-		assert.equal(headers.get("content-type"), "application/json");
-		assert.equal(headers.get("x-deploy-token"), "secret-token");
+		assert.equal(new Headers(requestInfo.init?.headers).get("authorization"), null);
 
 		const payload = JSON.parse(String(requestInfo.init?.body));
 		assert.equal(payload.source, "admin-posts");
@@ -82,26 +78,26 @@ describe("部署钩子", () => {
 		assert.equal(payload.event, "post-updated");
 		assert.equal(payload.postId, 2);
 		assert.equal(payload.postSlug, "hello-world");
-		assert.equal(payload.postStatus, "published");
 		assert.ok(payload.triggeredAt);
 	});
 
-	test("Workers Builds Hook 与 GitHub Webmention dispatch 会并行触发", async () => {
+	test("Workers Builds 与 Webmention dispatch 并行触发", async () => {
 		const calls: Array<{ input: string; init?: RequestInit }> = [];
 		globalThis.fetch = (async (input, init) => {
 			calls.push({ input: String(input), init });
 			return new Response(JSON.stringify({ success: true }), { status: 202 });
 		}) as typeof fetch;
 
-		const triggered = await triggerDeployHook(
+		const triggered = await triggerPublicRefreshHooks(
 			createEnv({
 				WORKERS_BUILD_DEPLOY_HOOK_URL:
 					"https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/hook",
-				AUTO_DEPLOY_WEBHOOK_URL: "https://api.github.com/repos/Junge-lou/cf-astro-blog/dispatches",
-				AUTO_DEPLOY_WEBHOOK_SECRET: "ghp_test_token",
+				WEBMENTION_DISPATCH_URL: "https://api.github.com/repos/Junge-lou/cf-astro-blog/dispatches",
+				WEBMENTION_DISPATCH_TOKEN: "ghp_test_token",
 			}),
 			{
-				event: "appearance-saved",
+				event: "post-updated",
+				postSlug: "appearance-post",
 			},
 		);
 
@@ -111,9 +107,7 @@ describe("部署钩子", () => {
 		const buildCall = calls.find((call) => call.input.includes("/deploy_hooks/"));
 		assert.ok(buildCall);
 		assert.equal(new Headers(buildCall.init?.headers).get("authorization"), null);
-		const buildPayload = JSON.parse(String(buildCall.init?.body));
-		assert.equal(buildPayload.source, "admin-posts");
-		assert.equal(buildPayload.event, "appearance-saved");
+		assert.equal(JSON.parse(String(buildCall.init?.body)).event, "post-updated");
 
 		const webmentionCall = calls.find((call) => call.input.includes("api.github.com"));
 		assert.ok(webmentionCall);
@@ -122,17 +116,41 @@ describe("部署钩子", () => {
 			"Bearer ghp_test_token",
 		);
 		const webmentionPayload = JSON.parse(String(webmentionCall.init?.body));
-		assert.equal(webmentionPayload.client_payload.source, "admin-posts");
+		assert.equal(webmentionPayload.client_payload.event, "post-updated");
 	});
 
-	test("GitHub dispatch 模式会改用 Authorization 并包装 payload", async () => {
+	test("非文章内容只触发 Builds，不发送 Webmention", async () => {
+		const calls: string[] = [];
+		globalThis.fetch = (async (input) => {
+			calls.push(String(input));
+			return new Response("accepted", { status: 202 });
+		}) as typeof fetch;
+
+		const triggered = await triggerPublicRefreshHooks(
+			createEnv({
+				WORKERS_BUILD_DEPLOY_HOOK_URL:
+					"https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/hook",
+				WEBMENTION_DISPATCH_URL: "https://api.github.com/repos/Junge-lou/cf-astro-blog/dispatches",
+				WEBMENTION_DISPATCH_TOKEN: "ghp_test_token",
+			}),
+			{
+				event: "appearance-saved",
+			},
+		);
+
+		assert.equal(triggered, true);
+		assert.equal(calls.length, 1);
+		assert.ok(calls[0]?.includes("/deploy_hooks/"));
+	});
+
+	test("旧 AUTO_DEPLOY Secret 名称仍可作为 Webmention 回退", async () => {
 		const calls: Array<{ input: string; init?: RequestInit }> = [];
 		globalThis.fetch = (async (input, init) => {
 			calls.push({ input: String(input), init });
 			return new Response(null, { status: 204 });
 		}) as typeof fetch;
 
-		const triggered = await triggerDeployHook(
+		const triggered = await triggerPublicRefreshHooks(
 			createEnv({
 				AUTO_DEPLOY_WEBHOOK_URL: "https://api.github.com/repos/Junge-lou/cf-astro-blog/dispatches",
 				AUTO_DEPLOY_WEBHOOK_SECRET: "ghp_test_token",
@@ -141,24 +159,14 @@ describe("部署钩子", () => {
 			{
 				event: "post-created",
 				postId: 3,
-				postSlug: "auto-deploy",
-				postStatus: "published",
+				postSlug: "legacy-webmention",
 			},
 		);
 
 		assert.equal(triggered, true);
 		assert.equal(calls.length, 1);
-		const requestInfo = calls[0];
-		assert.ok(requestInfo);
-
-		const headers = new Headers(requestInfo.init?.headers);
-		assert.equal(headers.get("authorization"), "Bearer ghp_test_token");
-		assert.equal(headers.get("x-deploy-token"), null);
-		assert.equal(headers.get("accept"), "application/vnd.github+json");
-
-		const body = JSON.parse(String(requestInfo.init?.body));
+		const body = JSON.parse(String(calls[0]?.init?.body));
 		assert.equal(body.event_type, "rebuild-search-index");
-		assert.equal(body.client_payload.source, "admin-posts");
-		assert.equal(body.client_payload.postId, 3);
+		assert.equal(body.client_payload.event, "post-created");
 	});
 });

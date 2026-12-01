@@ -78,7 +78,7 @@
 - 新增 `WORKERS_BUILD_DEPLOY_HOOK_URL`。
 - 后台写操作同时触发 Workers Builds Deploy Hook 与既有 GitHub Webmention dispatch。
 - Deploy Hook 失败只记录日志，不阻断数据库保存。
-- 保留旧 `AUTO_DEPLOY_WEBHOOK_URL` 的 GitHub dispatch 语义，避免 Webmention 断档；若它指向普通 URL，则作为 Build Hook 的兼容回退。
+- Webmention 使用 `WEBMENTION_DISPATCH_*`；旧 `AUTO_DEPLOY_*` 名称只作为过渡回退。
 
 ### 阶段 D：部署和缓存正确性
 
@@ -120,7 +120,7 @@
 | 变更 | 回滚 |
 | :-- | :-- |
 | Workers Builds Deploy Hook | 删除 `WORKERS_BUILD_DEPLOY_HOOK_URL`；静态页等待下次代码部署 |
-| Webmention dispatch | 删除旧 `AUTO_DEPLOY_WEBHOOK_URL` 或恢复独立通知工作流 |
+| Webmention dispatch | 删除 `WEBMENTION_DISPATCH_URL`；旧 `AUTO_DEPLOY_*` 回退可随后一并删除 |
 | 远程 D1 构建 | 撤销 `WORKERS_CI` 自动模式；但不得重新启用空快照生产构建 |
 | Build ID 缓存命名空间 | 恢复仅 KV 内容版本；同时必须在部署命令前递增 KV |
 | HTML Cache-Control | 删除 `_headers` 中三个页面规则 |

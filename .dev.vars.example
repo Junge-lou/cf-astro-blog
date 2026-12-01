@@ -15,12 +15,14 @@ TURNSTILE_SECRET_KEY=
 # 必填（若需要后台保存后更新预渲染页面）：Workers Builds Deploy Hook URL 喵
 # 在 Cloudflare Dashboard → Worker → Settings → Builds → Deploy Hooks 创建喵
 WORKERS_BUILD_DEPLOY_HOOK_URL=
-# 可选：旧 GitHub Actions dispatch，现在只用于补发 Webmention，不再部署喵
+# 可选：GitHub repository_dispatch，仅用于补发 Webmention 喵
+WEBMENTION_DISPATCH_URL=
+WEBMENTION_DISPATCH_TOKEN=
+WEBMENTION_DISPATCH_EVENT_TYPE=rebuild-search-index
+# 旧名仍兼容；迁移完成后可删除喵
 AUTO_DEPLOY_WEBHOOK_URL=
-# 可选：GitHub dispatch Token 或普通 Webhook 的 x-deploy-token 喵
 AUTO_DEPLOY_WEBHOOK_SECRET=
-# 可选：GitHub dispatch 事件名，默认 rebuild-search-index 喵
-AUTO_DEPLOY_GITHUB_EVENT_TYPE=rebuild-search-index
+AUTO_DEPLOY_GITHUB_EVENT_TYPE=
 # 可选：内部 AI API Key（设置后优先于后台 Web 配置）喵
 AI_INTERNAL_API_KEY=
 # 可选：公开 AI API Key（设置后优先于后台 Web 配置）喵

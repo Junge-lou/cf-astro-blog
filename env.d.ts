@@ -21,9 +21,15 @@ interface Env {
 	TURNSTILE_SITE_KEY: string;
 	/** Workers Builds Deploy Hook；后台内容变更时触发唯一生产部署。 */
 	WORKERS_BUILD_DEPLOY_HOOK_URL?: string;
-	/** 旧版 GitHub Actions Webmention dispatch；现在只负责通知，不负责部署。 */
+	/** GitHub repository_dispatch，仅用于补发 Webmention。 */
+	WEBMENTION_DISPATCH_URL?: string;
+	WEBMENTION_DISPATCH_TOKEN?: string;
+	WEBMENTION_DISPATCH_EVENT_TYPE?: string;
+	/** 旧 Webmention Secret 名，仅作过渡回退。 */
 	AUTO_DEPLOY_WEBHOOK_URL?: string;
+	/** 旧 Webmention Secret 名，仅作过渡回退。 */
 	AUTO_DEPLOY_WEBHOOK_SECRET?: string;
+	/** 旧 Webmention Secret 名，仅作过渡回退。 */
 	AUTO_DEPLOY_GITHUB_EVENT_TYPE?: string;
 
 	JWT_SECRET: string;

@@ -79,10 +79,6 @@ const homepageMetaDescription = resolveSiteDescriptionFromAppearance(
 	homepageAppearance,
 	siteConfig.description,
 );
-
-function isInternalHref(href: string) {
-	return href.startsWith("/") && !href.startsWith("//");
-}
 ---
 
 <Base title={siteConfig.name} description={homepageMetaDescription} appearance={homepageAppearance}>
@@ -118,7 +114,7 @@ function isInternalHref(href: string) {
 				</section>
 
 				<div class="post-compact-grid">
-					{pinnedPosts.map((post, index) => (
+					{pinnedPosts.map((post) => (
 						<PostCard
 							title={post.title}
 							slug={post.slug}
@@ -161,7 +157,7 @@ function isInternalHref(href: string) {
 
 	{recentPosts.length > 0 ? (
 		<div class="home-list">
-			{recentPosts.map((post, index) => (
+			{recentPosts.map((post) => (
 				<PostCard
 					title={post.title}
 					slug={post.slug}
