@@ -86,6 +86,45 @@ describe("部署钩子", () => {
 		assert.ok(payload.triggeredAt);
 	});
 
+	test("Workers Builds Hook 与 GitHub Webmention dispatch 会并行触发", async () => {
+		const calls: Array<{ input: string; init?: RequestInit }> = [];
+		globalThis.fetch = (async (input, init) => {
+			calls.push({ input: String(input), init });
+			return new Response(JSON.stringify({ success: true }), { status: 202 });
+		}) as typeof fetch;
+
+		const triggered = await triggerDeployHook(
+			createEnv({
+				WORKERS_BUILD_DEPLOY_HOOK_URL:
+					"https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/hook",
+				AUTO_DEPLOY_WEBHOOK_URL: "https://api.github.com/repos/Junge-lou/cf-astro-blog/dispatches",
+				AUTO_DEPLOY_WEBHOOK_SECRET: "ghp_test_token",
+			}),
+			{
+				event: "appearance-saved",
+			},
+		);
+
+		assert.equal(triggered, true);
+		assert.equal(calls.length, 2);
+
+		const buildCall = calls.find((call) => call.input.includes("/deploy_hooks/"));
+		assert.ok(buildCall);
+		assert.equal(new Headers(buildCall.init?.headers).get("authorization"), null);
+		const buildPayload = JSON.parse(String(buildCall.init?.body));
+		assert.equal(buildPayload.source, "admin-posts");
+		assert.equal(buildPayload.event, "appearance-saved");
+
+		const webmentionCall = calls.find((call) => call.input.includes("api.github.com"));
+		assert.ok(webmentionCall);
+		assert.equal(
+			new Headers(webmentionCall.init?.headers).get("authorization"),
+			"Bearer ghp_test_token",
+		);
+		const webmentionPayload = JSON.parse(String(webmentionCall.init?.body));
+		assert.equal(webmentionPayload.client_payload.source, "admin-posts");
+	});
+
 	test("GitHub dispatch 模式会改用 Authorization 并包装 payload", async () => {
 		const calls: Array<{ input: string; init?: RequestInit }> = [];
 		globalThis.fetch = (async (input, init) => {

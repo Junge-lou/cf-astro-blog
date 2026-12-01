@@ -25,8 +25,8 @@ cf-astro-blog 支持 **三条独立的发文路径**，分别适用于不同场�
 ```
 
 > ⏱️ `content/` 已被 gitignore，只跑 `npm run sync:posts` 不会触发部署。
-> 想让首页、RSS、sitemap 更新，需要再 push 一次任意提交，或在 GitHub Actions
-> 手动 Run「后台发布自动部署」。
+> 想让首页、RSS、sitemap 更新，可 push 任意提交触发 Workers Builds，或直接调用
+> 已配置的 Workers Builds Deploy Hook。
 
 **注意**：
 
@@ -70,9 +70,9 @@ npm run sync:posts:local
 │     ├─ status = draft → 存为草稿                                  │
 │     └─ status = scheduled → 定时发布                              │
 ├───────────────────────────────────────────────────────────────────┤
-│  ④ 文章页立即生效，并自动触发 GitHub Actions 完整重建            │
+│  ④ 文章页立即生效，并自动触发 Workers Builds Deploy Hook         │
 │     ├─ 重建约 2–4 分钟：首页/友链/说说/RSS/sitemap 随之更新     │
-│     └─ 重建后按 slug 补发 Webmention                             │
+│     └─ GitHub Actions 另行按 slug 补发 Webmention                 │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
@@ -83,7 +83,7 @@ npm run sync:posts:local
 > ⏱️ **静态页与定时发布**
 >
 > 首页、友链、说说、RSS、sitemap 是**预渲染产物**（构建期生成），只有重新部署才会更新。
-> 后台/MCP 保存文章会自动触发一次完整重建（约 2–4 分钟）；文章页与 `/blog` 是 SSR，
+> 后台/MCP 保存文章会通过 Workers Builds Deploy Hook 触发一次重建（约 2–4 分钟）；文章页与 `/blog` 是 SSR，
 > 保存后立即可访问。
 >
 > 定时文章到点后文章页可正常访问（SSR 直读 D1），但首页/RSS/sitemap 要等下一次部署
@@ -91,8 +91,8 @@ npm run sync:posts:local
 >
 > 说说、友链、外观、票面设置的保存同样会自动触发重建（见下方对照表）。
 >
-> 如果 `AUTO_DEPLOY_WEBHOOK_URL` 没有配置，保存只会刷新内容版本号，静态页要等下一次
-> push 才更新。
+> 如果 `WORKERS_BUILD_DEPLOY_HOOK_URL` 没有配置，保存只会刷新内容版本号，静态页要等
+> 下一次代码 push 才更新。
 
 > ⚠️ **注意**：后台发文后，本地 `content/posts/` 副本不会自动更新。需要本地留档时，
 > 运行 `npm run export:posts` 把 D1 内容导出为 `.md` 文件。
@@ -115,7 +115,7 @@ npm run sync:posts:local
 │     参数：title, content, authorName, status, tags, category      │
 │     └─ 直接写入 D1                                               │
 ├───────────────────────────────────────────────────────────────────┤
-│  ④ published → 内容版本号 + 触发完整重建（与后台一致）           │
+│  ④ published → 内容版本号 + Workers Builds 完整重建（与后台一致） │
 │     └─ 静态页随重建更新，并按 slug 补发 Webmention               │
 └───────────────────────────────────────────────────────────────────┘
 ```
@@ -173,7 +173,8 @@ curl -X POST https://你的域名/api/mcp \
 `refreshPublicContent()`，它做两件事：
 
 1. 递增 KV 内容版本号 → SSR 页面的边缘缓存立即失效；
-2. 触发 GitHub Actions 完整重建 → 预渲染页面与订阅文件随之更新。
+2. 调用 Workers Builds Deploy Hook → 预渲染页面与订阅文件随之更新；
+3. 可选调用 GitHub repository_dispatch → 只发送 Webmention。
 
 | 后台操作 | 内容版本号 | 触发重建 | 线上生效 |
 | :-- | :--: | :--: | :-- |
@@ -184,12 +185,10 @@ curl -X POST https://你的域名/api/mcp \
 | 票面 保存设置 | ✅ | ✅ | 约 2–4 分钟（首页票面是预渲染） |
 | 站点设置 / 申请页提示 | — | — | 立即（`/friends/apply` 是 SSR） |
 
-> 连续保存多次不必担心排队：workflow 用 `concurrency: cancel-in-progress`，
-> 只会跑最后一次重建。
+> 连续保存由 Workers Builds 负责构建排队；Deploy Hook 在构建尚未开始时具有幂等保护。
 >
 > 重建钩子失败只记日志，不影响保存本身；此时静态页会停在上一个版本，直到下一次
-> push 或手动 Run workflow。检查方式：GitHub Actions 里是否出现
-> 「后台发布自动部署」的运行记录。
+> push 或手动触发 Deploy Hook。检查方式：Cloudflare Dashboard 的 Build history。
 
 ---
 

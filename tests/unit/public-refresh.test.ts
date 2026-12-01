@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 
 /**
@@ -54,5 +54,14 @@ describe("公开内容刷新", () => {
 		const source = await readFile("src/admin/routes/posts.ts", "utf8");
 
 		assert.match(source, /refreshPublicContent\(c\.env, hookPayload\)/u);
+	});
+
+	test("GitHub Actions 不包含生产部署命令", async () => {
+		const workflows = await readdir(".github/workflows");
+
+		for (const workflow of workflows.filter((file) => file.endsWith(".yml"))) {
+			const source = await readFile(`.github/workflows/${workflow}`, "utf8");
+			assert.doesNotMatch(source, /wrangler\s+deploy|npm\s+run\s+deploy/u);
+		}
 	});
 });

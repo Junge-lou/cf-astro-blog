@@ -9,5 +9,5 @@ export const ALL: APIRoute = async (context) => {
 	const newUrl = new URL(path + url.search, url.origin);
 
 	const request = new Request(newUrl, context.request);
-	return app.fetch(request, env);
+	return app.fetch(request, env, context.locals.cfContext);
 };

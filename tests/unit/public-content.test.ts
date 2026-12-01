@@ -429,7 +429,7 @@ describe("源码回归保护", () => {
 		assert.ok(globalStyleSource.includes(".prose strong {"));
 	});
 
-	test("后台文章变更即时生效：缓存版本号失效 + 轻量 Webmention 任务", async () => {
+	test("后台文章变更即时生效：版本号失效 + Workers Builds + Webmention", async () => {
 		const [
 			postRouteSource,
 			workflowSource,
@@ -438,7 +438,7 @@ describe("源码回归保护", () => {
 			edgeCacheKeySource,
 		] = await Promise.all([
 			readFile("src/admin/routes/posts.ts", "utf8"),
-			readFile(".github/workflows/auto-deploy-from-admin.yml", "utf8"),
+			readFile(".github/workflows/webmention.yml", "utf8"),
 			readFile("src/middleware.ts", "utf8"),
 			readFile("src/lib/content-version.ts", "utf8"),
 			readFile("src/lib/edge-cache-key.ts", "utf8"),
@@ -452,12 +452,13 @@ describe("源码回归保护", () => {
 		assert.ok(contentVersionSource.includes("CONTENT_VERSION_KEY"));
 		assert.ok(edgeCacheKeySource.includes("__cv"));
 		assert.ok(middlewareSource.includes("getContentCacheVersion"));
-		// 后台发文触发的 dispatch 现在执行完整重建（预渲染页面必须重新生成）
+		assert.ok(middlewareSource.includes("__BUILD_ID__"));
+		// GitHub Actions 只发 Webmention；生产部署由 Workers Builds 独占。
 		assert.ok(workflowSource.includes("repository_dispatch"));
-		assert.ok(!workflowSource.includes("WEBMENTION_ONLY"));
 		assert.ok(workflowSource.includes("ADMIN_POST_SLUG"));
 		assert.ok(workflowSource.includes("send-webmentions.mjs"));
-		assert.ok(workflowSource.includes("npm run deploy"));
+		assert.ok(!workflowSource.includes("wrangler deploy"));
+		assert.ok(!workflowSource.includes("npm run deploy"));
 	});
 
 	test("后台文章创建与编辑支持手动设置发布日期", async () => {

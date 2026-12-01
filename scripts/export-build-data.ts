@@ -8,6 +8,7 @@
  * 用法：
  *   tsx scripts/export-build-data.ts --remote   生产（CI 部署前）
  *   tsx scripts/export-build-data.ts --local    本地开发
+ *   tsx scripts/export-build-data.ts            自动：Workers Builds→远程，本地/普通 CI→本地
  *   tsx scripts/export-build-data.ts --ensure   仅在缺失时写入空快照
  */
 import { execFileSync } from "node:child_process";
@@ -19,7 +20,7 @@ import {
 	normalizeSiteAppearanceInput,
 	type SiteAppearance,
 } from "../src/lib/site-appearance";
-import { evaluateSnapshotGate } from "./lib/build-data-guard";
+import { evaluateSnapshotGate, resolveBuildDataMode } from "./lib/build-data-guard";
 
 const OUTPUT_PATH = join(process.cwd(), "src", "generated", "build-data.json");
 const EMPTY_SNAPSHOT = {
@@ -39,9 +40,15 @@ function writeSnapshot(value: unknown): void {
 
 const args = new Set(process.argv.slice(2));
 const ensureOnly = args.has("--ensure");
-const mode: "--local" | "--remote" = args.has("--local") ? "--local" : "--remote";
+const workersCi = process.env.WORKERS_CI === "1";
+const mode = resolveBuildDataMode({
+	explicitLocal: args.has("--local"),
+	explicitRemote: args.has("--remote"),
+	workersCi,
+});
 const isCi = process.env.CI === "true" || process.env.CI === "1";
 const allowEmpty = process.env.ALLOW_EMPTY_BUILD_DATA === "1";
+const buildD1Token = process.env.BUILD_D1_API_TOKEN?.trim();
 
 /** 空快照会让预渲染页面整站变空，因此按环境决定是「允许」还是「让构建失败」。 */
 function enforceSnapshotGate(postCount: number): void {
@@ -67,10 +74,22 @@ const WRANGLER_ENTRY = join(process.cwd(), "node_modules", "wrangler", "bin", "w
 type SqlRow = Record<string, unknown>;
 
 function query(sql: string): SqlRow[] {
+	// Workers Builds 的自动 Build Token 主要用于上传和部署，不应假定它一定有 D1
+	// 读取权限。BUILD_D1_API_TOKEN 只注入给 D1 导出的子进程，不覆盖后续
+	// `wrangler deploy` 使用的认证方式。
+	const childEnv =
+		mode === "--remote" && buildD1Token
+			? { ...process.env, CLOUDFLARE_API_TOKEN: buildD1Token }
+			: process.env;
 	const stdout = execFileSync(
 		process.execPath,
 		[WRANGLER_ENTRY, "d1", "execute", "DB", mode, "--json", "--command", sql],
-		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 },
+		{
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+			maxBuffer: 64 * 1024 * 1024,
+			env: childEnv,
+		},
 	);
 
 	// wrangler 偶尔会在 JSON 前打印提示信息，截取第一个 '[' 到最后一个 ']'
@@ -218,5 +237,5 @@ writeSnapshot({
 });
 
 console.log(
-	`[build-data] 已导出 ${posts.length} 篇文章、${categories.length} 个分类、${friends.length} 个友链、${shuoshuo.length} 条说说`,
+	`[build-data] ${mode} 模式：已导出 ${posts.length} 篇文章、${categories.length} 个分类、${friends.length} 个友链、${shuoshuo.length} 条说说`,
 );

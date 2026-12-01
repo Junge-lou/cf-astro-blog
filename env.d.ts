@@ -19,6 +19,9 @@ interface Env {
 
 	SITE_URL: string;
 	TURNSTILE_SITE_KEY: string;
+	/** Workers Builds Deploy Hook；后台内容变更时触发唯一生产部署。 */
+	WORKERS_BUILD_DEPLOY_HOOK_URL?: string;
+	/** 旧版 GitHub Actions Webmention dispatch；现在只负责通知，不负责部署。 */
 	AUTO_DEPLOY_WEBHOOK_URL?: string;
 	AUTO_DEPLOY_WEBHOOK_SECRET?: string;
 	AUTO_DEPLOY_GITHUB_EVENT_TYPE?: string;

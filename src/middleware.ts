@@ -151,7 +151,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	// 媒体资源不参与内容版本号，避免白白读取一次 KV
 	const shouldResolveVersion = shouldUseEdgeCache && !isMediaPath(pathname);
 	const contentVersion = shouldResolveVersion ? await resolveContentVersion() : "0";
-	const cacheKeyUrl = buildEdgeCacheKeyUrl(context.url, contentVersion);
+	// 每次构建注入的 BUILD_ID 也进入缓存命名空间。这样即使部署命令没有额外写 KV，
+	// 新 Worker 版本也不会命中旧版本通过 Cache API 写入的页面。
+	const cacheNamespace = `${contentVersion}:${__BUILD_ID__}`;
+	const cacheKeyUrl = buildEdgeCacheKeyUrl(context.url, cacheNamespace);
 	const cacheKey = new Request(cacheKeyUrl.toString(), { method: "GET" });
 
 	if (shouldUseEdgeCache && edgeCache) {

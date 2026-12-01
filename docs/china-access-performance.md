@@ -187,7 +187,7 @@ npx wrangler d1 execute DB --remote --json \
 `Base.astro` 的导航、背景图、描述都来自它。
 
 > `wrangler d1 execute --json` 的输出是 `[{ "results": [...] }]`，需要取 `[0].results`。
-> CI 里已经有 `CLOUDFLARE_API_TOKEN`，不需要额外凭据。
+> Workers Builds 需要配置 `BUILD_D1_API_TOKEN`；该凭据只注入 D1 导出子进程。
 
 ### 5.2 第二步：路由矩阵
 
@@ -226,11 +226,10 @@ npx wrangler d1 execute DB --remote --json \
    并在 Hono 侧新增对应路由（带上现有的 KV 去重逻辑）。
 
 3. **发布后自动重建**
-   [`.github/workflows/auto-deploy-from-admin.yml`](../.github/workflows/auto-deploy-from-admin.yml)
-   目前后台发文触发的 `repository_dispatch` 会设置 `WEBMENTION_ONLY=1`，
-   **只发 Webmention，不构建不部署**。静态化后必须改成完整重建，否则后台发的文章
-   永远不会出现在静态页里。工作流已有 `concurrency.cancel-in-progress`，
-   连续发文不会堆积。
+   生产部署由 Cloudflare Workers Builds 独占。后台写操作通过
+   `WORKERS_BUILD_DEPLOY_HOOK_URL` 触发重新构建；GitHub `repository_dispatch`
+   只负责 Webmention。详细配置见
+   [Workers Builds 单一部署者改造计划](./workers-builds-single-deployer-plan.md)。
 
 4. **安全响应头**
    SSR 时由 [`src/middleware.ts`](../src/middleware.ts) 统一加 CSP 等头。

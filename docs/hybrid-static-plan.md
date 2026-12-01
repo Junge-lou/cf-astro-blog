@@ -6,6 +6,14 @@
 > 与主流博客架构的逐项对比、偏差清单与决策矩阵见 [技术路线全量对比](./architecture-vs-mainstream.md)。
 > 本文只描述"做什么、怎么验收、怎么回滚"，不含已完成改动。
 
+> **2026-12-01 部署链路更新**
+>
+> 本文早期版本曾计划以 GitHub Actions 作为唯一部署者。最终执行方案改为
+> **Cloudflare Workers Builds 唯一部署**；GitHub Actions 只保留 CI 与 Webmention。
+> 文内关于 `auto-deploy-from-admin.yml`、双部署和 GitHub 重建的段落属于历史记录，
+> 当前协议以 [Workers Builds 单一部署者改造计划](./workers-builds-single-deployer-plan.md)
+> 和代码为准。
+
 ## 0. 目标
 
 把"读多写少"的页面从**运行时渲染**改成**构建期产物**，同时保留搜索、后台、媒体等必须动态的能力。

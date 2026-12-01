@@ -1,3 +1,29 @@
+# cf-astro-blog v1.14 — Workers Builds 单一部署者
+
+**2026-12-01**
+
+## 部署
+
+- GitHub Actions 不再部署 Worker；生产部署只由 Cloudflare Workers Builds 执行
+- `WORKERS_CI=1` 时构建自动从远程 D1 导出快照，普通 CI 仍拒绝空快照
+- 新增 `BUILD_D1_API_TOKEN`，仅向 D1 导出子进程注入只读凭据
+- 后台内容保存通过 Workers Builds Deploy Hook 触发预渲染页面重建
+- GitHub Actions 收窄为 Webmention 通知，使用独立的 D1 只读 Token
+
+## 运行时
+
+- Cache API 键加入 `__BUILD_ID__`，部署后自动切换缓存命名空间
+- Hono catch-all 入口传入 `ExecutionContext`，恢复 `c.executionCtx`
+- 预渲染 HTML 增加 60 秒浏览器缓存与 stale-while-revalidate
+
+## 文档与测试
+
+- 新增 [Workers Builds 单一部署者改造计划](./workers-builds-single-deployer-plan.md)
+- 更新 README、发文、Webmention、维护与架构文档
+- 增加构建模式、双 Hook、Workflow 禁止部署、HTML 缓存头回归测试
+
+---
+
 # cf-astro-blog v1.13 — 深色模式：先把背景图压暗，再谈透明度
 
 **2026-11-30**

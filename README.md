@@ -2,7 +2,7 @@
 
 > 基于 Astro 7 + Hono + Cloudflare Workers 的全栈博客站点，内置管理后台、Markdown 写作流、友链审核、Webmention、AI 端点与 MCP 服务。
 
-[快速部署](#5-快速部署) · [日常使用](#6-日常使用) · [发文方式](./docs/posting-workflows.md) · [维护手册](./docs/maintenance-guide.md) · [媒体优化](./docs/media-optimization.md) · [国内访问优化](./docs/china-access-performance.md) · [架构对比与偏差](./docs/architecture-vs-mainstream.md) · [官方建议核对](./docs/official-guidance-astro-hono-workers.md) · [发布记录](./docs/release-notes.md)
+[快速部署](#5-快速部署) · [日常使用](#6-日常使用) · [发文方式](./docs/posting-workflows.md) · [维护手册](./docs/maintenance-guide.md) · [部署链路改造](./docs/workers-builds-single-deployer-plan.md) · [媒体优化](./docs/media-optimization.md) · [国内访问优化](./docs/china-access-performance.md) · [架构对比与偏差](./docs/architecture-vs-mainstream.md) · [官方建议核对](./docs/official-guidance-astro-hono-workers.md) · [发布记录](./docs/release-notes.md)
 
 ---
 
@@ -309,17 +309,17 @@ id = 6e47bbd68a64499c8f26106a30e8a55b
 
 > MCP 服务部署在 `/api/mcp`，可通过 VS Code、Claude Desktop 等 MCP 客户端连接。Bearer Token 建议使用 `openssl rand -hex 32` 生成。
 
-###### 🚀 发文免部署（内容与代码解耦）
+###### 🚀 内容写入后的公开刷新
 
 内容存于 D1，公开页面由 Worker SSR 直读数据库。发文 / 改文 / 删文时：
 
 1. Worker 递增 KV 中的内容版本号，边缘缓存键随版本号变化，旧缓存立即失效（秒级生效）
-2. 触发 GitHub Actions 轻量任务，按 W3C Webmention 规范重发该文章正文全部外链的 Webmention（`scripts/send-webmentions.mjs --slug=xxx`，不构建不部署，约 1 分钟）：
+2. 调用 Cloudflare Workers Builds Deploy Hook，让首页、友链、说说、RSS、sitemap 等预渲染内容重新构建
+3. 可选触发 GitHub Actions 轻量任务，按 W3C Webmention 规范重发该文章正文全部外链（`scripts/send-webmentions.mjs --slug=xxx`）：
    - **发文/更新**（规范 3.1.4）：全文扫描外链（不再局限于摘要前 220 字符），重新发现 endpoint 并发送
    - **删除**（规范 3.1.5）：文章页返回 `410 Gone`，同时按原链接重发，接收方重新验证后自动移除展示
-3. 完整构建部署只发生在代码变更（git push）时，部署后补发最近 5 篇（已删除文章除外）
 
-> 需配置 `AUTO_DEPLOY_WEBHOOK_URL` 与 `AUTO_DEPLOY_WEBHOOK_SECRET`（与旧版相同）；未配置时 Webmention 自动跳过，不影响发文。
+> Workers Builds 是唯一生产部署者。`WORKERS_BUILD_DEPLOY_HOOK_URL` 未配置时，SSR 内容仍立即生效，但预渲染页面不会自动更新。
 
 ---
 
@@ -361,10 +361,11 @@ openssl rand -hex 32
 #### 5.5.2 发送
 
 `scripts/send-webmentions.mjs` 从 D1 读文章正文、渲染成临时 RSS，再用
-`@remy/webmention` 扫描外链并逐个投递。由 GitHub Actions 触发：
+`@remy/webmention` 扫描外链并逐个投递。GitHub Actions 只负责 Webmention：
 
-- `push` 到 `main`：部署完成后补发全部已发布文章；
-- 后台发文触发的 `repository_dispatch`：只补发这一篇（`--slug=xxx`），不构建不部署。
+- 后台写入触发 `repository_dispatch`：只补发这一篇（`--slug=xxx`）；
+- 在 Actions 页面手动运行：默认补发最近 5 篇；
+- GitHub Actions 不构建、不部署 Worker。
 
 手动执行：
 
@@ -408,44 +409,58 @@ webmention.io 的 review 页面放行。在后台删除某条时会同时屏蔽�
 
 ---
 
-### 5.6 配置 GitHub Actions 自动部署
+### 5.6 配置 Workers Builds 唯一部署链路
 
-项目包含 `.github/workflows/auto-deploy-from-admin.yml`，用于在推送代码后自动构建并部署到 Cloudflare。
+Cloudflare Workers Builds 是唯一生产部署者。GitHub Actions 只运行 CI 与 Webmention，
+不得再执行 `wrangler deploy` 或 `npm run deploy`。
 
-#### 5.6.1 创建 Cloudflare API Token
+#### 5.6.1 Workers Builds 设置
 
-1. 访问 [Cloudflare Dashboard → API Tokens](https://dash.cloudflare.com/profile/api-tokens)
-2. 点击 **Create Token** → 使用 **Edit Cloudflare Workers** 模板
-3. 在 **Account Resources** 中选择你的账号
-4. 在 **Zone Resources** 中选择你的域名（或设为 All zones）
-5. 创建后将 Token 复制保存
+在 Cloudflare Dashboard → Worker → **Settings → Builds** 中确认：
 
-#### 5.6.2 配置 GitHub Secrets
+| 设置 | 值 |
+| --- | --- |
+| 生产分支 | `main` |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
 
-在 GitHub 仓库 → **Settings → Secrets and variables → Actions** 中添加：
+Workers Builds 会注入 `WORKERS_CI=1`。项目的预构建脚本因此自动执行
+`data:export`（远程 D1），而不是本地导出。
 
-| Secret 名 | 说明 | 必需 |
-|-----------|------|:----:|
-| `CLOUDFLARE_API_TOKEN` | 上一步创建的 API Token | ✅ |
-| `CLOUDFLARE_REFRESH_TOKEN` | Cloudflare OAuth Refresh Token（可选，备选认证方式） | 可选 |
+在 **Build variables and secrets** 中添加：
 
-> **获取 Refresh Token 的方法**：
->
-> 1. 运行 `npx wrangler login` 在本地登录
-> 2. 登录后 `~/.config/.wrangler/config/default.toml` 中包含 `refresh_token`
-> 3. 将此值填入 `CLOUDFLARE_REFRESH_TOKEN`
+| 名称 | 说明 |
+| --- | --- |
+| `BUILD_D1_API_TOKEN` | 仅用于构建期读取 D1；至少需要目标数据库读取权限 |
 
-#### 5.6.3 自动部署流程
+该令牌只注入给 `wrangler d1 execute --remote` 子进程，不会覆盖部署阶段使用的
+Workers Build Token。
 
-工作流支持三种触发方式：
+#### 5.6.2 后台内容重建 Hook
 
-| 触发方式 | 说明 |
-| ---------- | ------ |
-| `push` 到 `main` 分支 | 推送代码自动部署（部署后补发 Webmention） |
-| `repository_dispatch`（`rebuild-search-index`） | 发文触发，仅补发 Webmention（轻量，不构建） |
-| `workflow_dispatch` | 在 GitHub Actions 页面手动触发 |
+在 **Settings → Builds → Deploy Hooks** 创建一个 `main` 分支 Hook，然后把 URL
+保存为 Worker Secret：
 
-> 发文不触发构建部署：内容变更由 Worker 即时生效（见 5.3.2 发文免部署），dispatch 只跑 Webmention 轻量任务。
+```bash
+npx wrangler secret put WORKERS_BUILD_DEPLOY_HOOK_URL
+```
+
+Deploy Hook URL 本身是凭据，不要提交到仓库。后台文章、说说、友链、外观和票面写操作
+都会通过 `waitUntil()` 触发它。
+
+#### 5.6.3 GitHub Actions 的剩余职责
+
+`.github/workflows/ci.yml` 负责类型检查、Lint、测试和非部署冒烟构建。
+`.github/workflows/webmention.yml` 只负责补发 Webmention。
+
+Webmention 工作流需要：
+
+| Secret 名 | 说明 |
+| --- | --- |
+| `CLOUDFLARE_D1_READ_TOKEN` | 仅允许读取 D1，不需要 Workers 部署权限 |
+
+如果不需要自动 Webmention，可以不配置 `AUTO_DEPLOY_WEBHOOK_URL`；这不会影响内容写入
+或 Workers Builds 重建。
 
 ---
 
@@ -512,12 +527,13 @@ npm run deploy
 此命令将依次执行（与 `package.json` 的 `deploy` 脚本一致）：
 
 1. **远程数据库迁移** — `npm run db:migrate:remote`
-2. **Astro 构建** — `astro build`
-3. **构建分析** — `node scripts/analyze-build.mjs --json`
-4. **部署到 Cloudflare** — `wrangler deploy`
+2. **远程 D1 导出** — `npm run data:export`
+3. **Astro 构建** — `astro build`
+4. **构建分析** — `node scripts/analyze-build.mjs --json`
+5. **部署到 Cloudflare** — `wrangler deploy`
 
-> 内容不需要随部署一起发布：文章存在 D1，由 Worker 直读，发文通过递增缓存版本号
-> 即时生效（见 5.3.2）。所以 `deploy` 里**没有**同步文章这一步。
+> `npm run deploy` 只用于本地应急/首次部署。正常生产发布走 Workers Builds，
+> 不要在 GitHub Actions 中重新启用该命令。
 
 ---
 
@@ -544,7 +560,8 @@ npm run deploy
 - [ ] RSS Feed 可访问（`https://你的域名/rss.xml`）
 - [ ] Sitemap 可访问（`https://你的域名/sitemap.xml`）
 - [ ] 友链申请页正常（`https://你的域名/friends`）
-- [ ] GitHub Actions 自动部署正常（若已配置）
+- [ ] Workers Builds 最近一次生产构建成功
+- [ ] `WORKERS_BUILD_DEPLOY_HOOK_URL` 已配置且能触发新构建
 - [ ] 文章页「回应」区块正常渲染（Webmention 面板可加载）
 
 ---
@@ -669,7 +686,7 @@ cf-astro-blog/
 8. **GitHub OAuth 登录与密码登录互不排斥**：配置了 OAuth 后登录页会显示 GitHub 登录按钮，同时保留密码登录表单。
 9. **站点不内置评论区**，互动只走 Webmention（接收读 webmention.io，发送由 Actions 跑脚本）。
    不想外发 Webmention 时，删掉工作流里的投递步骤即可，文章页与其他功能不受影响。
-10. **GitHub Actions 自动部署**需要在仓库 Secrets 中配置 `CLOUDFLARE_API_TOKEN`，否则工作流会跳过部署步骤。
+10. **Workers Builds**需要配置 D1 读取 Build Secret；GitHub Actions 只运行 CI 与 Webmention，不再部署。
 
 ---
 
@@ -714,9 +731,16 @@ cf-astro-blog/
 1. 检查文章状态是否为「已发布」（定时文章需到达发布时间）
 2. 边缘缓存最多滞后 15 秒（内容版本号刷新窗口），可稍后重试
 
-### Q: GitHub Actions 部署报"缺少可用凭据"
+### Q: Workers Builds 构建失败
 
-检查 GitHub 仓库 → Settings → Secrets and variables → Actions 中是否已添加 `CLOUDFLARE_API_TOKEN`。确保 Token 具有 **Edit Cloudflare Workers** 权限。
+依次检查：
+
+1. Worker 的 Build command 是否为 `npm run build`；
+2. Build secrets 中是否有具备 D1 读取权限的 `BUILD_D1_API_TOKEN`；
+3. 构建日志中的 `[build-data]` 是否显示 `--remote` 模式；
+4. 远程文章数为 0 时是否被空快照闸门主动拒绝。
+
+Workers Builds 是唯一生产部署者，排查时不要转而启用 GitHub Actions 部署。
 
 ### Q: 文章页「回应」区块是空的 / 一直在转圈
 
@@ -731,7 +755,7 @@ cf-astro-blog/
 
 1. 确认 `AUTO_DEPLOY_WEBHOOK_URL` / `AUTO_DEPLOY_WEBHOOK_SECRET` 已配置；
    未配置时只跳过投递，不影响发文
-2. 到 GitHub Actions 看 `auto-deploy-from-admin` 最近一次 `repository_dispatch` 运行日志
+2. 到 GitHub Actions 看 `Webmention 自动发送` 最近一次运行日志
 3. 手动跑 `node scripts/send-webmentions.mjs --remote --slug=文章slug` 看具体报错；
    对方站点未实现 Webmention 端点时，脚本会跳过而不会失败
 

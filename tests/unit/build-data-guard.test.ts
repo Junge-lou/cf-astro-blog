@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { evaluateSnapshotGate } from "../../scripts/lib/build-data-guard";
+import { evaluateSnapshotGate, resolveBuildDataMode } from "../../scripts/lib/build-data-guard";
 
 /**
  * 空快照闸门。
@@ -10,6 +10,34 @@ import { evaluateSnapshotGate } from "../../scripts/lib/build-data-guard";
  * 这类事故的唯一可靠防线是让构建直接失败。
  */
 describe("构建期快照闸门", () => {
+	test("构建模式优先识别显式参数，并在 Workers Builds 中自动使用远程 D1", () => {
+		assert.equal(
+			resolveBuildDataMode({ explicitLocal: true, explicitRemote: false, workersCi: true }),
+			"--local",
+		);
+		assert.equal(
+			resolveBuildDataMode({ explicitLocal: false, explicitRemote: true, workersCi: false }),
+			"--remote",
+		);
+		assert.equal(
+			resolveBuildDataMode({ explicitLocal: false, explicitRemote: false, workersCi: true }),
+			"--remote",
+		);
+		assert.equal(
+			resolveBuildDataMode({ explicitLocal: false, explicitRemote: false, workersCi: false }),
+			"--local",
+		);
+		assert.throws(
+			() =>
+				resolveBuildDataMode({
+					explicitLocal: true,
+					explicitRemote: true,
+					workersCi: false,
+				}),
+			/不能同时使用/u,
+		);
+	});
+
 	test("有数据时从不拦截", () => {
 		for (const mode of ["--local", "--remote"] as const) {
 			const result = evaluateSnapshotGate({ mode, postCount: 3, ci: true, allowEmpty: false });

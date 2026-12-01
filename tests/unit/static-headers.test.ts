@@ -53,7 +53,15 @@ describe("public/_headers 与静态资源保持一致", () => {
 		// 构建期生成的产物目录不在 public/ 中，单独放行
 		const buildOutputPrefixes = ["/_astro/"];
 		// 预渲染产物也不在 public/ 中（由 astro build 写进 dist/client）
-		const prerenderedPaths = new Set(["/*", "/rss.xml", "/sitemap.xml", "/robots.txt"]);
+		const prerenderedPaths = new Set([
+			"/*",
+			"/",
+			"/friends",
+			"/shuoshuo",
+			"/rss.xml",
+			"/sitemap.xml",
+			"/robots.txt",
+		]);
 
 		const dangling = declared.filter((path) => {
 			if (buildOutputPrefixes.some((prefix) => path.startsWith(prefix))) {
@@ -90,6 +98,20 @@ describe("public/_headers 与静态资源保持一致", () => {
 			/\/_astro\/\*[\s\S]*?Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/u,
 			"/_astro/* 必须声明 immutable；否则适配器会自行注入，两处容易产生分歧",
 		);
+	});
+
+	test("预渲染 HTML 使用短浏览器缓存", async () => {
+		const source = (await readFile(HEADERS_PATH, "utf8")).replaceAll("\r\n", "\n");
+
+		for (const path of ["/", "/friends", "/shuoshuo"]) {
+			assert.match(
+				source,
+				new RegExp(
+					`${path.replaceAll("/", "\\/")}\\n\\s+Cache-Control:\\s+public,\\s+max-age=60,\\s+stale-while-revalidate=86400`,
+					"u",
+				),
+			);
+		}
 	});
 
 	test("预渲染 HTML 的 CSP 与 csp-policy 保持一致", async () => {

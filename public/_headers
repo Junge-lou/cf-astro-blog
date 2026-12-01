@@ -148,6 +148,20 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Cross-Origin-Opener-Policy: same-origin
 
+# ── 预渲染 HTML 的浏览器缓存 ────────────────────────────────────────────
+
+# 内容更新后会生成新的 HTML 文件；短 max-age 用来减少复访回源，
+# stale-while-revalidate 允许客户端后台校验。SSR 路由不使用这些规则。
+
+/
+  Cache-Control: public, max-age=60, stale-while-revalidate=86400
+
+/friends
+  Cache-Control: public, max-age=60, stale-while-revalidate=86400
+
+/shuoshuo
+  Cache-Control: public, max-age=60, stale-while-revalidate=86400
+
 # ── 预渲染的订阅文件 ────────────────────────────────────────────────────
 
 /rss.xml

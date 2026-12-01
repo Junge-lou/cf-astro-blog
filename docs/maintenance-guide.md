@@ -6,7 +6,8 @@
 
 ### 只改前端/接口逻辑（不改表结构）
 
-- 可以直接 `push`，Cloudflare 会自动构建和部署。
+- 可以直接 `push`，Cloudflare Workers Builds 会自动构建和部署。
+- GitHub Actions 不参与生产部署。
 - 不需要执行 `npm run db:migrate:remote`。
 
 常见场景：
@@ -38,10 +39,13 @@ npm run db:migrate:remote
 ## 2. 标准发布流程（建议固定执行）
 
 1. 本地改代码并提交，推送到 `main`。
-2. 等 Cloudflare 自动部署成功。
+2. 等 Workers Builds 生产构建成功；若失败，在 Build history 查看日志。
 3. 若本次包含数据库结构改动，执行 `npm run db:migrate:remote`。
 4. 手动验证核心链路：后台登录、文章读写、媒体上传、友链申请。
 5. **跑一次冒烟测试**（见下）。
+
+生产构建依赖 `BUILD_D1_API_TOKEN` 读取远程 D1。若日志显示本地空快照，先检查该
+Build Secret 与 Worker 的 Build command，而不是切换到 GitHub Actions 部署。
 
 ### 部署后的冒烟测试
 

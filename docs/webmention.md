@@ -153,7 +153,7 @@ source=<读者文章>&target=<被引用页面>
 `scripts/send-webmentions.mjs`：
 
 1. `wrangler d1 execute DB --remote|--local --json` 读文章
-   - 默认：最近 5 篇已发布（部署后补发、手动重试）
+   - 默认：最近 5 篇已发布（手动重试）
    - `--slug=xxx`：只处理这一篇，**且不限 `status` / `deleted_at`**（为了 §3.1.4 / §3.1.5）
 2. 现场拼一份临时 RSS（`.webmention-rss-tmp.xml`，在 `finally` 里删除）
    - 正文用 `marked` 渲染后 `sanitize-html` 清洗，**只保留 `<a href>`**，`<img>`/`<video>` 全部剔除——Webmention 语境下的「提及」是超链接，不是资源嵌入
@@ -168,17 +168,20 @@ CLI 的 `--limit` 截断的是「已解析出的端点总数」，所以文章�
 后台保存文章
   └─ handlePublicContentChange()
        ├─ bumpContentCacheVersion()            ← 关键路径：让边缘缓存立即失效
-       └─ waitUntil(triggerDeployHook())       ← 后台：GitHub repository_dispatch
-            └─ Actions（WEBMENTION_ONLY=1）
+       └─ waitUntil(triggerDeployHook())
+            ├─ Workers Builds Deploy Hook     ← 唯一生产部署
+            └─ GitHub repository_dispatch     ← 仅 Webmention
                  └─ node scripts/send-webmentions.mjs --remote --slug=<slug>
 ```
 
 | 触发方式 | 行为 |
 | --- | --- |
+| Workers Builds Deploy Hook（发文/改文/删文） | 重新构建预渲染页面，不发送 Webmention |
 | `repository_dispatch`（发文/改文/删文） | 只跑 Webmention，不构建、不部署 |
-| `push` / 手动 `workflow_dispatch` | 质量门禁 → 构建部署 → 再补发最近 5 篇 |
+| 手动 `workflow_dispatch` | 补发最近 5 篇，不构建、不部署 |
 
-部署钩子 6 秒超时，失败只打日志，不影响保存结果——它不参与「新内容何时对访客可见」这件事，那由 KV 版本号负责。
+两个钩子都有 6 秒超时，失败只打日志，不影响保存结果。SSR 页面的即时可见性由 KV
+版本号负责；预渲染页面由 Workers Builds 负责。
 
 ---
 
@@ -192,9 +195,9 @@ CLI 的 `--limit` 截断的是「已解析出的端点总数」，所以文章�
 | `src/layouts/Post.astro` | 文章页挂载面板（`aria-label="回应"` 保留区块可访问名） |
 | `src/middleware.ts` | CSP：`connect-src` / `form-action` / `frame-src` 放行 `webmention.io` |
 | `scripts/send-webmentions.mjs` | 出站：D1 → 临时 RSS → `wm --send` |
-| `src/admin/lib/deploy-hook.ts` | 触发 GitHub `repository_dispatch` |
+| `src/admin/lib/deploy-hook.ts` | 触发 Workers Builds Hook 与可选 GitHub Webmention dispatch |
 | `src/admin/routes/posts.ts` | 保存后递增缓存版本 + 触发补发 |
-| `.github/workflows/auto-deploy-from-admin.yml` | 两种触发路径的实际执行 |
+| `.github/workflows/webmention.yml` | 只发送 Webmention，不部署 |
 | `tests/unit/webmention.test.ts` | `target[]` 语法、尾斜杠去重、端点推导 |
 | `tests/unit/csp.test.ts` | 公共页面放行 `form-action`，后台不允许跨源表单 |
 

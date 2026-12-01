@@ -44,8 +44,8 @@ type BlogDb = ReturnType<typeof getDb>;
 
 // 公开内容发生变化（发布/更新/删除/恢复）：
 // 1. 递增 KV 内容版本号，让 SSR 页面（/blog、/blog/<slug>、/search）的边缘缓存立即失效
-// 2. 触发 GitHub Actions 做一次完整构建部署：首页/友链/说说/RSS/sitemap 是预渲染产物，
-//    不重建就不会更新（重建完成后按 slug 补发 Webmention）
+// 2. 触发 Workers Builds 重建首页/友链/说说/RSS/sitemap 等预渲染产物
+// 3. GitHub Actions 只按 slug 补发 Webmention，不参与部署
 async function handlePublicContentChange(
 	c: Context<AdminAppEnv>,
 	hookPayload: { event: string; postId?: number; postSlug?: string; postStatus?: string },

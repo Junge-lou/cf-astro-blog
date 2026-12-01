@@ -5,12 +5,13 @@
  * 而这些页面是**预渲染**的，一旦用空快照构建并部署，线上就会整站「没文章」，
  * 且只有下一次部署才能恢复。
  *
- * 真正的风险不在本地开发（本地 D1 有数据或允许为空），而在于**第二条部署链路**：
- * 如果仓库同时连着 Cloudflare Workers Builds，那边的 `npm run build` 拿不到远程 D1，
- * 会退化成空快照并覆盖掉 GitHub Actions 部署好的版本。所以：
+ * 真正的风险不在本地开发（本地 D1 有数据或允许为空），而在生产构建：
+ * Workers Builds 或任何人用普通 CI 环境执行生产构建时，如果误用了本地导出，
+ * 就会退化成空快照。所以：
  *
  * - 本地（非 CI）：读不到数据时写空快照即可，方便开发；
- * - CI：默认拒绝空快照（让构建失败，避免空站上线）；
+ * - 普通 CI：默认拒绝空快照（让构建失败，避免空站上线）；
+ * - Workers Builds：WORKERS_CI=1，自动走远程 D1；
  * - 只有显式设置 `ALLOW_EMPTY_BUILD_DATA=1` 的 CI 任务（如 CI 工作流里的冒烟构建，
  *   它不部署）才允许空快照。
  */
@@ -32,6 +33,23 @@ export interface SnapshotGateResult {
 	reject: boolean;
 	/** 拒绝时的说明（写进日志） */
 	reason: string;
+}
+
+export function resolveBuildDataMode(input: {
+	explicitLocal: boolean;
+	explicitRemote: boolean;
+	workersCi: boolean;
+}): BuildDataMode {
+	if (input.explicitLocal && input.explicitRemote) {
+		throw new Error("--local 与 --remote 不能同时使用");
+	}
+	if (input.explicitLocal) {
+		return "--local";
+	}
+	if (input.explicitRemote || input.workersCi) {
+		return "--remote";
+	}
+	return "--local";
 }
 
 export function evaluateSnapshotGate(input: SnapshotGateInput): SnapshotGateResult {
@@ -58,9 +76,8 @@ export function evaluateSnapshotGate(input: SnapshotGateInput): SnapshotGateResu
 		reject: true,
 		reason:
 			"[build-data] CI 环境读不到本地 D1，快照为空，拒绝构建（避免部署空站）。\n" +
-			"  · 正式部署请使用 `npm run deploy`（会先执行 `npm run data:export` 走远程 D1）；\n" +
-			"  · 如果仓库同时连着 Cloudflare Workers Builds，请到 Dashboard 关闭该集成，\n" +
-			"    否则它会在每次 push 后用空快照覆盖 GitHub Actions 的部署；\n" +
+			"  · Workers Builds 应通过 WORKERS_CI=1 自动执行远程 D1 导出；\n" +
+			"  · 本地部署请使用 `npm run deploy`（会先执行 `npm run data:export`）；\n" +
 			"  · 仅做类型检查/冒烟构建且不部署时，显式设置 ALLOW_EMPTY_BUILD_DATA=1。",
 	};
 }

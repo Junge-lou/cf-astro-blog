@@ -10,7 +10,7 @@
 
 | 结论 | 说明 |
 | :-- | :-- |
-| 本项目的**骨架**是主流的 | Astro + Cloudflare Workers + D1/R2/KV + GitHub Actions，属于「Workers 原生 SSR」这一类，并不冷门 |
+| 本项目的**骨架**是主流的 | Astro + Cloudflare Workers + D1/R2/KV + Workers Builds，属于「Workers 原生 SSR」这一类，并不冷门 |
 | 偏离主流最远的一条是**内容真源** | 主流博客把文章放在 Git（Markdown），本项目把 D1 当唯一真源，于是构建必须去数据库取数据 |
 | 由此派生出一串偏差 | 构建期数据快照、混合渲染（预渲染 + SSR）、两条失效路径、双部署链路风险 |
 | **稳态性能没有偏离** | 预渲染页与 SSR 缓存命中页的首字节都是 ≈0.70s，地板是跨境 RTT，不是渲染方式 |
@@ -40,8 +40,9 @@
 
 ```
 /admin、/api/mcp ──写──▶ D1（唯一真源）
-                     ├─▶ KV：内容版本号 +1        → SSR 边缘缓存键变化 → 立即失效
-                     └─▶ GitHub repository_dispatch → 完整重建部署 → 预渲染页面 + RSS/sitemap 更新
+                     ├─▶ KV：内容版本号 +1          → SSR 边缘缓存键变化 → 立即失效
+                     ├─▶ Workers Builds Deploy Hook → 预渲染页面 + RSS/sitemap 更新
+                     └─▶ GitHub repository_dispatch → 仅发送 Webmention
 ```
 
 关键配置（代码即事实）：
@@ -51,7 +52,7 @@
 | [astro.config.mjs](../astro.config.mjs) | `output: "server"`、`build.format: "file"`、`prefetch: false`、注入 `__BUILD_ID__` |
 | [wrangler.jsonc](../wrangler.jsonc) | 未设置 `run_worker_first` → **assets 优先**；D1/R2/KV 三个绑定 |
 | [src/lib/edge-cache-key.ts](../src/lib/edge-cache-key.ts) | `EDGE_CACHE_TTL_SECONDS = 300`、缓存键归一化、可缓存性判定 |
-| [src/middleware.ts](../src/middleware.ts) | Cache API 读写、`isPrerendered` 时跳过缓存、CSP、404→410 兜底 |
+| [src/middleware.ts](../src/middleware.ts) | Cache API 读写、构建 ID + 内容版本号换键、`isPrerendered` 时跳过缓存、CSP、404→410 兜底 |
 | [public/_headers](../public/_headers) | **只管** assets 层直出的文件（预渲染 HTML、`/_astro/*`、rss/sitemap） |
 | [scripts/export-build-data.ts](../scripts/export-build-data.ts) + [build-data-guard.ts](../scripts/lib/build-data-guard.ts) | 构建期快照导出与「空快照拒绝上线」闸门 |
 | [src/admin/lib/public-refresh.ts](../src/admin/lib/public-refresh.ts) | 写操作统一刷新：版本号 +1 且触发重建 |
@@ -91,7 +92,7 @@
 | 内容真源 | Git | Git/CMS | 数据库 | 数据库/KV | **D1**（`content/` 只是本地产物） |
 | 发布延迟（写完到线上可见） | 1 个构建周期（1–5 分钟） | 秒级（按需再生成） | **即时** | **即时** | 文章/说说等 SSR 页即时；**预渲染页 1–2 分钟** |
 | 首访首字节（本项目实测） | 与 assets 层相同 ≈0.70s | ≈0.70s | 依赖源站，通常更慢 | 冷渲染 3.0–4.7s / 命中 0.70s | **0.68–0.90s（预渲染）** |
-| 复访首字节 | 浏览器可长缓存 | 由 `revalidate` 决定 | 通常 `max-age` 很短 | `max-age=300`（本项目），5 分钟内 0 请求 | 预渲染 HTML 是 **`max-age=0, must-revalidate`**，每次导航都要 304 回源 |
+| 复访首字节 | 浏览器可长缓存 | 由 `revalidate` 决定 | 通常 `max-age` 很短 | `max-age=300`（SSR） | 预渲染 HTML 为 `max-age=60, stale-while-revalidate=86400` |
 | 缓存失效机制 | 重新构建（内容寻址天然失效） | `revalidate` / webhook | 清页面缓存 | **自己实现**（版本号 + 缓存键） | 版本号（SSR）+ 触发重建（预渲染），两套并存 |
 | 部署链路数量 | 1 | 1（平台托管） | 1（或 rsync） | 1 | **曾为 2**（Actions + Workers Builds，已加防线） |
 | 运行依赖 | 无（纯 CDN） | 平台构建/函数 | PHP+DB+缓存 | Workers + D1/R2/KV | Workers + D1/R2/KV |
@@ -100,7 +101,7 @@
 | 搜索 | 客户端索引 | 同左 | 数据库 LIKE | D1 LIKE（本项目 `/search` SSR） | 同 S5（`publish_at` 格式坑已踩） |
 | 定时发布 | ❌ | 依赖 `revalidate` | ✅ | ✅ | ⚠️ 文章页 ✅，列表页要等下一次重建（无 cron） |
 | 中国访问（无备案） | 取决于 CDN 落点 | 同左 | 取决于服务器 | Workers 落点（本项目 LAX） | 同 S5，**已落 LAX，0.70s 是跨境地板** |
-| 故障模式 | 构建失败 → 旧站继续服务 | 再生成失败 → 旧内容 | 数据库/缓存故障 | 冷启动慢、缓存键 Bug | 上述全部 + **空快照构建**、**双部署覆盖** |
+| 故障模式 | 构建失败 → 旧站继续服务 | 再生成失败 → 旧内容 | 数据库/缓存故障 | 冷启动慢、缓存键 Bug | 上述全部 + **空快照构建**（已加闸门） |
 | 迁移成本 | 最低 | 中 | 高（数据在 MySQL） | 中 | 中高（三套写入路径 + 构建期快照） |
 
 ### 3.1 一个反直觉的实测结论
@@ -153,13 +154,13 @@
 - **代价**：TTL、键归一化、失效都要自己维护；键写错会造成「同键不同内容」这类隐蔽 Bug（历史上踩过一次，已用纯函数 + 单测锁住）。
 - **替代方案**：把 Worker 放到**另一个 zone 的代理主机名**后面，让外层 zone 的 CDN 缓存 HTML（可拿到 Tiered Cache）。这是唯一能在 Workers 上「借到平台缓存」的做法，但多一层 DNS/证书配置。
 
-### D4｜两条部署链路（已加防线，仍需人工收尾）
+### D4｜单一部署链路（2026-12-01 完成）
 
 - **主流**：一个仓库一个部署者。
-- **本项目**：GitHub Actions（`npm run deploy`）+ Cloudflare Workers Builds（`npm run build`）同时在跑。后者拿不到远程 D1，会产出**空快照站点**并覆盖前者。
-- **实际后果**：线上首页 0 篇、RSS 0 条、sitemap 4 条；更早那批 `/blog/*.html` 404 也是同一机制（空快照 → `getStaticPaths` 返回 0 篇 → 那一版根本没有文章 HTML）。
-- **已做**：[build-data-guard.ts](../scripts/lib/build-data-guard.ts) 让 CI 里的空快照**构建失败**；CI 工作流的冒烟构建显式 `ALLOW_EMPTY_BUILD_DATA=1`。
-- **待办**：Dashboard → Workers & Pages → `astro-blog` → Settings → Build → **断开 Git 集成**。
+- **历史问题**：GitHub Actions 与 Workers Builds 同时部署；后者使用空快照并覆盖正常版本。
+- **当前实现**：Workers Builds 是唯一生产部署者；GitHub Actions 仅做 CI 与 Webmention。
+- **构建协议**：`WORKERS_CI=1` 时 `npm run build` 自动远程导出 D1，普通 CI 仍拒绝空快照。
+- **内容重建**：后台通过 `WORKERS_BUILD_DEPLOY_HOOK_URL` 触发 Workers Builds。
 
 ### D5｜`build.format: "file"` 与规范 URL 归一化
 
@@ -199,15 +200,15 @@
 | 写完一篇文多久上线 | push 后 1–3 分钟 | 后台保存后 1–2 分钟（自动重建） | ✅ 相当 |
 | 需要几条命令 | `git push` | 点保存（零命令） | ✅ 本项目更好 |
 | 首访首字节 | ≈0.70s | 0.68–0.90s | ✅ 相同 |
-| 复访首字节 | 浏览器长缓存，≈0 | `max-age=0` 每次 304 → ≈0.5–0.7s | ❌ **本项目更差**（可修，见 §6-A） |
+| 复访首字节 | 浏览器长缓存，≈0 | 60 秒内浏览器直出，之后异步校验 | ✅ 已接近 |
 | 换主题/改模板 | 改代码 → 重建 | 同左 | ✅ 相同 |
 | 站内搜索 | 客户端索引（Pagefind 等） | D1 SSR 查询 | ⚠️ 本项目可搜全文但依赖 Worker |
 | 浏览计数 | 第三方 | 服务端计数（阻碍静态化） | ✅ 差别不大 |
 | 定时发布 | 定时 CI | 文章页可以，列表页要等重建 | ⚠️ 本项目缺 cron |
-| 故障面 | 构建失败即停 | 构建 + 缓存键 + 双链路 | ❌ **本项目更大** |
+| 故障面 | 构建失败即停 | 构建 + 缓存键 + D1 可见性筛选 | ⚠️ 仍更大，但单一部署已收敛 |
 | 内容备份 | Git 天然版本化 | D1 需要 `export:posts` 导出 | ❌ 本项目更弱 |
 
-**一句话**：本项目在「写作体验、搜索、后台能力」上强于标准静态博客；在「复访缓存、故障面、可回滚性」上弱于它，且这些弱点**都能修，但不是免费的**（见下节）。
+**一句话**：本项目在「写作体验、搜索、后台能力」上强于标准静态博客；复访缓存已补，剩余弱点是构建依赖 D1、内容回滚与故障面。
 
 ---
 
@@ -217,10 +218,10 @@
 | :-- | :-- | :-- | :-- |
 | 页面 | 现状不变 | `/`、`/friends`、`/shuoshuo` 改回 SSR | `/`、`/friends`、`/shuoshuo` 改回 SSR；保留 `rss/sitemap/robots` 预渲染 |
 | 首访首字节 | 0.68–0.90s（零冷启动） | 冷 3.0–4.7s，预热后 0.70s | 页面同 B；订阅文件同 A |
-| 复访 | 需补 `_headers` 才能长缓存 | `max-age=300` 已生效 | 同 B |
+| 复访 | 已补 `_headers`，60 秒浏览器缓存 | `max-age=300` 已生效 | 同 B |
 | 发布延迟 | 1–2 分钟（要重建） | **即时** | 页面即时，订阅文件 1–2 分钟 |
 | 构建期数据依赖 | 保留 | **删除**（可删 `export-build-data.ts`、`build-data.json`） | 保留但范围更小 |
-| 新增/保留的复杂度 | 双失效路径 + 快照 + 双链路防护 | 需要「写后预热」脚本/定时任务 | 介于两者 |
+| 新增/保留的复杂度 | 双失效路径 + 快照 | 需要「写后预热」脚本/定时任务 | 介于两者 |
 | 工时估算 | 0.5 天 | 1–2 天（回退预渲染 + 预热 + 回归测试） | 1 天 |
 | 适合谁 | 内容更新不频繁、追求「任何首访都不等」 | 更在意「保存即上线」、想减少故障面 | 想给爬虫稳定的 sitemap/RSS，页面要实时 |
 
@@ -229,7 +230,7 @@
 1. `public/_headers` 给预渲染 HTML 加浏览器缓存，例如
    `/friends`、`/shuoshuo`、`/` 各一条 `Cache-Control: public, max-age=60, stale-while-revalidate=86400`；
    内容更新由重建替换文件，60 秒内复访不再回源。
-2. Dashboard 断开 Workers Builds。
+2. 将 Workers Builds 配为唯一部署者，并配置远程 D1 Build Secret 与 Deploy Hook。
 3. Chrome Cache TTL 改回 `Respect Existing Headers`（否则 300 秒会被覆盖成 14400）。
 
 **B 的具体动作**：`/`、`/friends`、`/shuoshuo` 去掉 `prerender = true`，改用 `src/lib/appearance-loader.ts` 直接读 D1；删除 `BUILD_DATA` 消费者与导出脚本；保存后 `waitUntil` 自请求 `/`、`/blog`、`/friends`、`/shuoshuo` 预热本 PoP 缓存。
@@ -242,7 +243,7 @@
 | :-- | :-- | :-- | :-- |
 | 2026-11-30 | 改了模板但 `dist` 产物不变 | 预渲染时 middleware 命中 workerd **本地缓存**，旧 HTML 被写进产物 | `context.isPrerendered` 时跳过缓存读写 |
 | 2026-11-30 | 线上 `/blog/*.html` 与 `/blog/<slug>` 全 404，`/friends` 正常 | **双部署链路**：Workers Builds 用空快照构建，那一版没有文章页 | 文章页回退 SSR；`build-data-guard` 阻断空快照构建 |
-| 2026-12-01 | 线上首页 0 篇、RSS 0 条、sitemap 4 条 | 同上（Workers Builds 部署晚于 Actions 并覆盖） | 同上；**仍需 Dashboard 断开该集成** |
+| 2026-12-01 | 线上首页 0 篇、RSS 0 条、sitemap 4 条 | 同上（Workers Builds 部署晚于 Actions 并覆盖） | Workers Builds 单一部署；`WORKERS_CI` 自动远程导出 |
 | 2026-11-30 | 浏览器缓存被写成 4 小时 | zone 级 Browser Cache TTL 覆盖了代码里的 300 | 待手动改为 `Respect Existing Headers` |
 | 2026-11-30 | 站内跳转预取全部 503 | Cloudflare 拒绝 Worker 路由的 speculation prefetch | 关闭 `prefetch` |
 
@@ -288,10 +289,10 @@ npm run check && npm test && npm run build
 ## 9. 结论
 
 1. **骨架不偏**：Astro SSR + Workers + D1 + 自建边缘缓存，是 Workers 平台上的正常选择；「Cache Rules 对本站无效」是平台事实，不是设计失误。
-2. **偏差集中在「内容真源」**：D1 当唯一真源 → 构建必须读库 → 才有快照、空快照、双链路这一串问题。想彻底消除，只能回到「Git 为真源」。
-3. **预渲染不是免费的加速**：稳态 0.70s 与 SSR 缓存命中相同，它买的是「零冷启动」；当前实现还因为 `max-age=0` 在**复访**上输给标准静态博客，这一条可以立刻修。
-4. **当前最该做的三件事**（与代码无关的两件最要紧）：
-   1. Dashboard 断开 Workers Builds（消除覆盖源）；
+2. **偏差集中在「内容真源」**：D1 当唯一真源 → 构建必须读库 → 才有快照与空快照闸门。想彻底消除，只能回到「Git 为真源」。
+3. **预渲染不是免费的加速**：稳态 0.70s 与 SSR 缓存命中相同，它买的是「零冷启动」；复访缓存已在 `_headers` 补齐。
+4. **当前剩余三件事**：
+   1. 核对 Workers Builds 的远程 D1 Build Secret 与 Deploy Hook；
    2. 浏览器 Cache TTL 改回 `Respect Existing Headers`；
-   3. 给预渲染 HTML 补 `Cache-Control`（方案 A）。
+   3. 部署后验证预渲染 HTML 的 `Cache-Control` 与 `build-id`。
 5. 若「保存即上线」比「零冷启动」更重要，再走方案 B；那会把本项目从「S5 + S1 拼装」收敛成**纯 S5**，偏差清单里 D1/D2/D5 会缩小，但 D3（自建缓存）仍然存在。

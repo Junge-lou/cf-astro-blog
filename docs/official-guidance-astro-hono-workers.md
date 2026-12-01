@@ -4,6 +4,15 @@
 > 版本前提：`astro@7.4.2`、`@astrojs/cloudflare@14.4.2`、`hono@4.13.14`、`wrangler@4.154.0`（本项目 `package.json` / `node_modules` 实测）。
 > 本文只回答一个问题：**三个官方各自建议怎么做，我们哪些地方没照做，照做会怎样。**
 
+> **2026-12-01 执行修正**
+>
+> - P0 最终选择保留 **Cloudflare Workers Builds**，GitHub Actions 不再部署。
+> - `@astrojs/cloudflare@14.4.2` 已提供 `astro/hono` 与 `@astrojs/cloudflare/hono`。因此“Astro 与 Hono 没有官方集成、`export default app` 在这里用不上”的结论不正确；当前只是尚未迁移。
+> - `cacheCloudflare()` 可替代 Cache API 的边缘读写，但不自动等价于本站的查询串归一化、浏览器缓存与写后业务协议；不能无条件按“重复造轮子”处理。
+> - Workers Builds 必须远程读取 D1；仅断开另一条部署链路而不改构建协议，会让预渲染内容停更或空站。
+>
+> 本次实际执行方案见 [Workers Builds 单一部署者改造计划](./workers-builds-single-deployer-plan.md)。
+
 ---
 
 ## 0. 一页速览
@@ -16,11 +25,11 @@
 | 4 | **zone 级缓存配置对 Worker 生成的响应完全无效**（Cache Rules / Page Rules / 默认扩展名都不生效） | 结论一致，已写进 `china-access-performance.md` | ✅ 与官方一致 |
 | 5 | `_headers` 只作用于**静态资源**，不作用于 Worker 生成的响应 | 因此 CSP 写了两份（middleware + `_headers`） | ✅ 结论一致，代价已用测试锁住 |
 | 6 | 静态资源**自动**跨网络缓存，命中时**不执行 Worker** | 依赖这一点做预渲染 | ✅ 与官方一致 |
-| 7 | 部署可以来自本地或**任意一个** CI/CD（含 Workers Builds） | GitHub Actions **和** Workers Builds 同时在跑 | ❌ **违反"单一部署者"**，已造成事故 |
+| 7 | 部署可以来自本地或**任意一个** CI/CD（含 Workers Builds） | GitHub Actions 已移除生产部署；Workers Builds 独占 | ✅ 已收敛为单一部署者 |
 | 8 | 静态资源按**版本清单**归属；上传成功 ≠ 该版本清单里有该文件（version skew） | 曾被误判为"平台 Bug" | ✅ 官方文档已解释，根因是双部署 |
 | 9 | 资产名带哈希 → 可长缓存，adapter 会自动加头 | 一致（`/_astro/*` immutable） | ✅ |
-| 10 | Hono 在 Workers 上的标准写法：`export default app`（Hono 作为 Worker 入口），静态文件交给 **Static Assets** | 静态文件交给 ASSETS ✅；但 Hono 不是入口——它被挂在 Astro 的 API catch-all 里（`app.fetch(request, env)`） | ⚠️ **半偏离**：静态资源做法一致，入口组织方式与官方指南不同 |
-| 11 | Hono 官方**没有** Astro 集成章节 | Astro + Hono 同进程是自组装（Astro 页面 + `/api/*` 转 Hono） | ⚠️ 官方空白区，风险自担 |
+| 10 | Hono 独立 Worker 示例使用 `export default app`，静态文件交给 **Static Assets** | 静态文件交给 ASSETS ✅；当前 Hono 挂在 Astro API catch-all 中 | ⚠️ 架构变体；Astro 适配器实际提供 Hono 桥接 |
+| 11 | Hono 官方文档**没有** Astro 集成章节 | Astro 适配器提供 `astro/hono` + `@astrojs/cloudflare/hono`；项目尚未迁移 | ✅ 有官方桥接，当前属于待优化实现 |
 
 **一句话**：渲染骨架与 Hono 用法基本合官方口径；**偏离集中在「渲染默认值」「缓存实现」「部署数量」三处**，而这三处恰好都有官方现成方案。
 
@@ -253,7 +262,7 @@ export const ALL: APIRoute = async (context) => {
   const url = new URL(context.request.url);
   const path = url.pathname.replace(/^\/api/, "") || "/";
   const request = new Request(new URL(path + url.search, url.origin), context.request);
-  return app.fetch(request, env);
+  return app.fetch(request, env, context.locals.cfContext);
 };
 ```
 
@@ -269,10 +278,10 @@ export { app };          // 不是 export default
 | 后果 | 说明 |
 | :-- | :-- |
 | 一次请求两套中间件 | Astro `middleware.ts`（CSP、缓存、410）先跑，`app.use("*")` 再补 Hono 侧安全头 → 顺序与去重都要自己保证 |
-| `waitUntil` 的来源 | 没有 Hono 的 `c.executionCtx` 可用（`app.fetch(request, env)` 没传第三个参数），改用 `cloudflare:workers` 导出的模块级 `waitUntil`，拿不到时退化为就地等待（[background.ts](../src/lib/background.ts)） |
+| `waitUntil` 的来源 | 已改为 `app.fetch(request, env, context.locals.cfContext)`，Hono 的 `c.executionCtx` 可用；模块级后台助手仍作为通用兼容层 |
 | 路径前缀是手工 `replace(/^\/api/, "")` | 正则边界情况（如 `/api` 自身、`/apixxx`）需要自己兜 |
 
-→ 这不是"错"，而是 §0 表里第 11 条那个空白区的具体代价。官方 Hono 指南的 `export default app` 形态在这里用不上，因为**页面渲染必须由 Astro 接管**。
+→ 这不是"错"，也不是官方空白。Astro 适配器的 Hono 桥接允许 Hono 作为入口并把剩余请求交给 Astro `pages()`；当前 catch-all 只是较手写的变体。
 
 ### 3.3 静态文件：官方让交给 Static Assets
 
@@ -282,13 +291,13 @@ export { app };          // 不是 export default
 
 ### 3.4 Hono 官方没有 Astro 集成章节
 
-Hono 官方文档的运行时清单是：Cloudflare Workers、Fastly Compute、Deno、Bun、Vercel、Netlify、AWS Lambda、Lambda@Edge、Node.js。**没有 Astro**。
+Hono 官方文档的运行时清单没有单独的 Astro 章节；但 Astro 官方 Cloudflare 适配器从 14.x 起直接提供 `astro/hono` 与 `@astrojs/cloudflare/hono`。
 
 也就是说，「Astro 负责页面、Hono 负责 `/api/*` 与后台，两者共用一个 Worker」这件事：
 
-- 官方**没有**推荐做法（既没有 Hono 侧的文档，也没有 Astro 侧的文档）；
-- 本项目采用的「Astro catch-all 页面路由 + Hono 子 app 挂载」属于自组装；
-- 风险：两条路由体系共存时的优先级、中间件顺序、`waitUntil` 的取得方式（我们用 `Astro.locals.cfContext` / `c.executionCtx`）都需要自己验证。
+- Hono 侧没有单独章节，但 Astro 适配器已有官方桥接模块；
+- 本项目采用的「Astro catch-all + Hono 子 app」属于较早的接入方式；
+- 迁移到 Hono 根入口时，仍需验证路由插入顺序与 Astro middleware。
 
 > 官方确实提供了 `hono/cache` 中间件（在 Cloudflare Cache API 示例中出现过），但那是 **Cache API 封装**，不是 Workers Cache，也不解决失效键问题。
 
@@ -301,7 +310,7 @@ Hono 官方文档的运行时清单是：Cloudflare Workers、Fastly Compute、D
 | 空白 | 本项目现在的做法 | 风险等级 |
 | :-- | :-- | :-- |
 | **构建期如何拿到数据库内容** | `scripts/export-build-data.ts` 用 `wrangler d1 execute --remote` 导出 JSON 快照 | 🔴 高（空快照 → 空站；已在 [build-data-guard.ts](../scripts/lib/build-data-guard.ts) 加闸门） |
-| **预渲染页面 + 写后重建的失效协议** | `refreshPublicContent()`：KV 版本号 + 触发 GitHub Actions | 🟠 中（发布延迟 1–2 分钟；连续保存靠 `concurrency` 合并） |
+| **预渲染页面 + 写后重建的失效协议** | `refreshPublicContent()`：KV 版本号 + Workers Builds Hook + 可选 Webmention dispatch | 🟠 中（发布延迟 1–2 分钟；Workers Builds 负责构建排队） |
 | **Astro 与 Hono 的路由边界** | Astro 页面优先，`/api/*` 交给 Hono | 🟠 中（无官方保证，升级需回归） |
 | **CSP 的单一事实来源** | `src/lib/csp-policy.ts` 生成，middleware 与 `_headers` 双写 | 🟢 低（已有逐字节一致性测试） |
 
@@ -313,7 +322,7 @@ Hono 官方文档的运行时清单是：Cloudflare Workers、Fastly Compute、D
 
 ```
 内容：Markdown 进 Git（官方 S1 路线）或后台写 D1（保持现状）
-构建：单一 CI（Workers Builds 或 GitHub Actions，二选一）
+构建：单一 CI（当前为 Workers Builds）
 渲染：output: 'static' 为默认值，只有 /search、/api/*、/media/* 等真正动态的路由 prerender = false
 缓存：cache: { provider: cacheCloudflare() } + routeRules + cache.invalidate({ tags })
      （Wrangler 侧自动启用 Workers Cache，命中不执行 Worker）
@@ -325,11 +334,11 @@ Hono：export default app 作为 Worker 入口，静态资源交给 ASSETS
 
 | 优先级 | 动作 | 依据 | 成本 |
 | :-- | :-- | :-- | :-- |
-| **P0** | Dashboard 断开 Workers Builds，只保留一条部署链路 | §2.6「任意一个 CI/CD」 | 5 分钟（控制台） |
-| **P1** | 用 `cacheCloudflare()` + `routeRules` 取代自研 Cache API | §1.3「命中不执行 Worker」「官方失效 API」 | 0.5–1 天，需回归 `X-Edge-Cache`、版本号、预渲染跳过缓存等旧逻辑 |
-| **P2** | 给预渲染 HTML 在 `_headers` 声明 `Cache-Control`（现在默认 `max-age=0, must-revalidate`，复访要 304） | §1.4 + 实测 | 0.5 小时 |
-| **P3** | 把 `output` 复位为默认 `static`，只给真正动态的路由 `prerender = false` | §1.1「先用 static」 | 1–2 天（等价于把 [hybrid-static-plan.md](./hybrid-static-plan.md) 反向执行） |
-| **P4** | 若要彻底消除"部署即冷"，评估 `cross_version_cache: true` | §2.3 | 0.5 天（需评估旧响应风险） |
+| **P0** | 保留 Workers Builds，移除 GitHub Actions 部署与旧空快照构建 | §2.6「任意一个 CI/CD」 | ✅ 2026-12-01 完成 |
+| **P1** | 暂缓整体替换 Cache API；先单独评估 Workers Cache 计费与查询串键规范 | §1.3 | 试点另行立项 |
+| **P2** | 给预渲染 HTML 在 `_headers` 声明 `Cache-Control` | §1.4 + 实测 | ✅ 2026-12-01 完成 |
+| **P3** | 暂不反转 `output`；server/static 只改变默认值，没有独立性能收益 | §1.1 | 长期可选，不执行 |
+| **P4** | 暂不启用 `cross_version_cache` | §2.3 | 等 Workers Cache 试点后决定 |
 
 > P1 有一个前提要注意：官方标注 CDN cache provider 为 **experimental**，且「cache 命中不执行 Worker」意味着**预渲染之外的渲染逻辑（含浏览量自增）在缓存有效期内不会执行**。若保留服务端浏览量，必须让它脱离被缓存的响应路径。
 
@@ -375,7 +384,7 @@ Hono：export default app 作为 Worker 入口，静态资源交给 ASSETS
 
 ```bash
 # 1) 是否只有一个部署者（人工）：Dashboard → Workers & Pages → astro-blog → Settings → Builds
-# 2) 预渲染 HTML 的缓存头（官方默认 max-age=0, must-revalidate）
+# 2) 预渲染 HTML 的缓存头（当前应为 max-age=60, stale-while-revalidate=86400）
 curl -sI https://ffaff.fun/friends | grep -i 'cache-control\|cf-cache-status'
 # 3) Worker 响应的缓存头（自研 middleware）
 curl -sI https://ffaff.fun/blog | grep -i 'cache-control\|x-edge-cache'
