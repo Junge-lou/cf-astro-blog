@@ -2,7 +2,7 @@
 
 > 目的：把「这套博客到底偏离主流多远、偏离在哪里、代价是什么」写清楚，用于决策而不是自证。
 > 数据全部来自 2026-11-30 ~ 12-01 的线上实测（`ffaff.fun`，未备案，Cloudflare 免费版，Edge 落点 LAX）。
-> 相关文档：[国内访问性能](./china-access-performance.md)、[混合静态化计划与实施结果](./hybrid-static-plan.md)、[发文流程](./posting-workflows.md)。
+> 相关文档：[国内访问性能](./china-access-performance.md)、[混合静态化计划与实施结果](./hybrid-static-plan.md)、[发文流程](./posting-workflows.md)、[官方建议核对](./official-guidance-astro-hono-workers.md)。
 
 ---
 

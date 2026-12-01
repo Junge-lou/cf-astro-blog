@@ -2,7 +2,7 @@
 
 > 基于 Astro 7 + Hono + Cloudflare Workers 的全栈博客站点，内置管理后台、Markdown 写作流、友链审核、Webmention、AI 端点与 MCP 服务。
 
-[快速部署](#5-快速部署) · [日常使用](#6-日常使用) · [发文方式](./docs/posting-workflows.md) · [维护手册](./docs/maintenance-guide.md) · [媒体优化](./docs/media-optimization.md) · [国内访问优化](./docs/china-access-performance.md) · [架构对比与偏差](./docs/architecture-vs-mainstream.md) · [发布记录](./docs/release-notes.md)
+[快速部署](#5-快速部署) · [日常使用](#6-日常使用) · [发文方式](./docs/posting-workflows.md) · [维护手册](./docs/maintenance-guide.md) · [媒体优化](./docs/media-optimization.md) · [国内访问优化](./docs/china-access-performance.md) · [架构对比与偏差](./docs/architecture-vs-mainstream.md) · [官方建议核对](./docs/official-guidance-astro-hono-workers.md) · [发布记录](./docs/release-notes.md)
 
 ---
 
